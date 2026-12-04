@@ -13,8 +13,8 @@ android {
         applicationId = "dev.nossam.task"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.4.15"
+        versionCode = 24
+        versionName = "1.4.16"
     }
 
     // v19 以降の上書き用。マシンの ~/.android/debug.keystore は使わない。
@@ -102,7 +102,7 @@ val prepareWeb = tasks.register("prepareTaskWeb") {
         check(index.contains("nextTaskNotice")) { "next task setting was not kept in backups" }
         check(index.contains("doneOnStop")) { "done-on-stop setting was not kept in backups" }
         check(index.contains("にずらし中")) { "postpone label was not injected" }
-        check(index.contains("新しい1件だけを残し")) { "drive keep-one text was not updated" }
+        check(index.contains("新しい1つだけを残し")) { "drive keep-one text was not updated" }
         check(index.contains("ドライブから戻す")) { "drive restore button was not injected" }
         check(index.contains("__taskApplyBackup")) { "drive restore was not wired to the file restore" }
         check(!index.contains("serviceWorker.register")) { "service worker registration still present" }
@@ -254,8 +254,8 @@ fun patchIndex(html: String): String {
     )
     text = replaceOne(
         text,
-        "最新2件を残し、古いものはゴミ箱へ",
-        "新しい1件だけを残し、前のファイルはゴミ箱へ",
+        "最新1つを残し、古いものはゴミ箱へ",
+        "新しい1つだけを残し、前のファイルはゴミ箱へ",
     )
     text = replaceOne(
         text,

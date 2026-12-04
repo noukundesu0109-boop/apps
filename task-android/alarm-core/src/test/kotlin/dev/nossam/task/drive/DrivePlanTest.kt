@@ -13,10 +13,13 @@ class DrivePlanTest {
         val files = listOf(
             DriveFile("new", "tasks-backup-20261103.json"),
             DriveFile("old", "tasks-backup-20261101.json"),
+            DriveFile("mid", "tasks-backup-20261102.json"),
             DriveFile("zangyo", "zangyo-backup-20261102.json"),
             DriveFile("note", "memo.txt"),
         )
-        assertEquals(listOf("old"), DrivePlan.idsToTrash(files, prefix, "new"))
+        assertEquals(listOf("old", "mid"), DrivePlan.idsToTrash(files, prefix, "new"))
+        assertEquals("""{"trashed":true}""", DrivePlan.trashBody())
+        assertTrue(!DrivePlan.trashBody().contains("delete"))
     }
 
     @Test

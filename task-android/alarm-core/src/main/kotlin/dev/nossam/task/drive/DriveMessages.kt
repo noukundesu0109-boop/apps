@@ -55,6 +55,9 @@ object DriveMessages {
 }
 
 object DrivePlan {
+    /** Drive files.update body. Moves a file to the trash; it does not delete it. */
+    fun trashBody(): String = """{"trashed":true}"""
+
     /** Keep the file just uploaded. Trash every other file of this app. */
     fun idsToTrash(files: List<DriveFile>, namePrefix: Regex, keepId: String): List<String> {
         if (keepId.isBlank()) return emptyList()

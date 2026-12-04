@@ -153,7 +153,7 @@ internal object DriveClient {
                 token,
                 "$FILES/${enc(id)}",
                 "POST",
-                """{"trashed":true}""".toByteArray(Charsets.UTF_8),
+                DrivePlan.trashBody().toByteArray(Charsets.UTF_8),
                 "application/json",
                 "PATCH",
             )
