@@ -13,8 +13,8 @@ android {
         applicationId = "dev.nossam.task"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.4.16"
+        versionCode = 25
+        versionName = "1.4.17"
     }
 
     // v19 以降の上書き用。マシンの ~/.android/debug.keystore は使わない。

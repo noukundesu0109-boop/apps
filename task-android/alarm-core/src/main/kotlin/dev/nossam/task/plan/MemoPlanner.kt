@@ -192,9 +192,36 @@ object MemoPlanner {
     }
 
     /**
+     * Day and week keep their interval. `month` is one month.
+     * `months`, and a legacy month count with no repeat, use every or months.
+     */
+    fun dailyInterval(repeat: String?, every: Int?, months: Int? = null): Pair<String, Int> {
+        val count = every?.takeIf { it >= 1 }
+        val monthCount = months?.takeIf { it >= 1 }
+        return when (repeat) {
+            REPEAT_DAY -> REPEAT_DAY to (count ?: 1)
+            REPEAT_WEEK -> REPEAT_WEEK to (count ?: 1)
+            REPEAT_MONTH -> REPEAT_MONTH to 1
+            REPEAT_MONTHS -> REPEAT_MONTH to (count ?: monthCount ?: 1)
+            else -> REPEAT_MONTH to (monthCount ?: 1)
+        }
+    }
+
+    /** 毎日 / 毎週 / 毎月 when the interval is 1, otherwise N日ごと / N週ごと / Nか月ごと. */
+    fun dailyLabel(repeat: String?, every: Int?, months: Int? = null): String {
+        val (unit, n) = dailyInterval(repeat, every, months)
+        return when (unit) {
+            REPEAT_DAY -> if (n == 1) "毎日" else "${n}日ごと"
+            REPEAT_WEEK -> if (n == 1) "毎週" else "${n}週ごと"
+            else -> if (n == 1) "毎月" else "${n}か月ごと"
+        }
+    }
+
+    /**
      * After 「やった」. Plan basis steps from the original date, so a 1st postponed to the 3rd
      * still comes back on the 1st. Done basis starts from the day it was finished.
      * A result that is still today or earlier moves forward until it is in the future.
+     * The step is N days, 7N days, or N months.
      */
     fun advanceDaily(
         planned: LocalDate?,
@@ -204,21 +231,21 @@ object MemoPlanner {
         basis: String,
         today: LocalDate,
     ): AdvancedDaily {
-        val step = every.coerceAtLeast(1)
+        val (unit, step) = dailyInterval(repeat, every, null)
         val origin = series ?: planned ?: today
         if (basis == BASIS_DONE) {
-            val next = if (repeat == REPEAT_DAY || repeat == REPEAT_WEEK) {
-                stepAfter(today, repeat, step, today)
+            val next = if (unit == REPEAT_DAY || unit == REPEAT_WEEK) {
+                stepAfter(today, unit, step, today)
             } else {
                 addMonthsClamped(today, step)
             }
             return AdvancedDaily(next, today)
         }
         val cursor = planned ?: origin
-        var next = stepAfter(origin, repeat, step, cursor)
+        var next = stepAfter(origin, unit, step, cursor)
         var guard = 0
         while (!next.isAfter(today) && guard < 2400) {
-            next = stepAfter(origin, repeat, step, next)
+            next = stepAfter(origin, unit, step, next)
             guard += 1
         }
         return AdvancedDaily(next, origin)

@@ -143,5 +143,87 @@ class DailyRepeatTest {
         assertNull(MemoPlanner.nextCarDate(car.cars.single().done, car.cars.single().months))
     }
 
+    @Test
+    fun intervalsOfDaysWeeksAndMonthsAndTheLabelsForOne() {
+        val days = MemoPlanner.advanceDaily(
+            planned = LocalDate.parse("2026-03-01"),
+            series = LocalDate.parse("2026-03-01"),
+            repeat = MemoPlanner.REPEAT_DAY,
+            every = 3,
+            basis = MemoPlanner.BASIS_PLAN,
+            today = LocalDate.parse("2026-03-01"),
+        )
+        assertEquals(LocalDate.parse("2026-03-04"), days.due)
+        assertEquals("3日ごと", MemoPlanner.dailyLabel(MemoPlanner.REPEAT_DAY, 3))
+        val weeks = MemoPlanner.advanceDaily(
+            planned = LocalDate.parse("2026-03-02"),
+            series = LocalDate.parse("2026-03-02"),
+            repeat = MemoPlanner.REPEAT_WEEK,
+            every = 2,
+            basis = MemoPlanner.BASIS_PLAN,
+            today = LocalDate.parse("2026-03-02"),
+        )
+        assertEquals(LocalDate.parse("2026-03-16"), weeks.due)
+        assertEquals("2週ごと", MemoPlanner.dailyLabel(MemoPlanner.REPEAT_WEEK, 2))
+        val months = MemoPlanner.advanceDaily(
+            planned = LocalDate.parse("2026-01-31"),
+            series = LocalDate.parse("2026-01-31"),
+            repeat = MemoPlanner.REPEAT_MONTHS,
+            every = 2,
+            basis = MemoPlanner.BASIS_PLAN,
+            today = LocalDate.parse("2026-01-31"),
+        )
+        assertEquals(LocalDate.parse("2026-03-31"), months.due)
+        assertEquals("2か月ごと", MemoPlanner.dailyLabel(MemoPlanner.REPEAT_MONTHS, 2))
+        assertEquals("毎日", MemoPlanner.dailyLabel(MemoPlanner.REPEAT_DAY, 1))
+        assertEquals("毎週", MemoPlanner.dailyLabel(MemoPlanner.REPEAT_WEEK, 1))
+        assertEquals("毎月", MemoPlanner.dailyLabel(MemoPlanner.REPEAT_MONTH, 1))
+    }
+
+    @Test
+    fun legacyMonthDataKeepsItsScheduleAndAWiderIntervalReachesTheWidget() {
+        val month = MemoPlanner.advanceDaily(
+            planned = LocalDate.parse("2026-03-01"),
+            series = LocalDate.parse("2026-03-01"),
+            repeat = MemoPlanner.REPEAT_MONTH,
+            every = 5,
+            basis = MemoPlanner.BASIS_PLAN,
+            today = LocalDate.parse("2026-03-01"),
+        )
+        assertEquals(LocalDate.parse("2026-04-01"), month.due)
+        assertEquals("毎月", MemoPlanner.dailyLabel(MemoPlanner.REPEAT_MONTH, 5))
+        assertEquals("12か月ごと", MemoPlanner.dailyLabel(MemoPlanner.REPEAT_MONTHS, null, 12))
+        assertEquals("6か月ごと", MemoPlanner.dailyLabel(null, null, 6))
+        assertEquals("毎月", MemoPlanner.dailyLabel(null, null, 1))
+        val legacy = parseBoard(
+            """
+            {"rings":{"nichijo":true},"tabs":[{"id":"nichijo","name":"日常","kind":"custom","items":[
+              {"id":"d1","name":"換気扇","done":"2026-01-15","months":3,"time":"08:00"}
+            ]}]}
+            """.trimIndent(),
+        )
+        assertEquals("2026-04-15", MemoPlanner.planAlerts(legacy, noon("2026-02-01")).single().date)
+        val json = """
+            {"memos":[],"rings":{"nichijo":true},
+             "tabs":[{"id":"nichijo","kind":"custom","name":"日常","items":[
+               {"id":"d1","name":"換気","repeat":"week","every":2,"basis":"plan",
+                "due":"2026-03-02","series":"2026-03-02","time":"09:00","sound":true}
+             ]}]}
+        """.trimIndent()
+        val done = parseBoard(completeOccurrence(json, "tab", "d1", "nichijo", "2026-03-02"))
+        assertEquals("2026-03-16", done.extras.single().due)
+        assertEquals("2026-03-16", MemoPlanner.planAlerts(done, noon("2026-03-03")).single().date)
+        val soon = parseBoard(
+            """
+            {"tabs":[{"id":"nichijo","name":"日常","kind":"custom","items":[
+              {"id":"d1","name":"水やり","repeat":"day","every":3,"basis":"plan","due":"2026-03-04","time":"07:00"}
+            ]}]}
+            """.trimIndent(),
+        )
+        val row = MemoPlanner.widgetWindow(soon, noon("2026-03-01")).single()
+        assertEquals("2026-03-04", row.date.toString())
+        assertEquals("日常 水やり", row.titleText)
+    }
+
     private fun noon(iso: String) = LocalDate.parse(iso).atTime(12, 0).atZone(MemoPlanner.ZONE)
 }
