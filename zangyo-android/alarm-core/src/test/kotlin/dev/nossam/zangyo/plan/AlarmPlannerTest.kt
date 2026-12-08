@@ -573,6 +573,76 @@ class AlarmPlannerTest {
         assertEquals(YearShiftCounts(0, 0, 0, 0), AlarmPlanner.countYear(data, 2026))
     }
 
+    @Test
+    fun movingOneAlarmSavesThatDayOnlyAndKeepsTheRegularTimes() {
+        val data = work(shifts = mapOf("2026-11-05" to "day", "2026-11-06" to "night"))
+        val now = LocalDate.parse("2026-11-05").atTime(1, 0).atZone(zone)
+        val plan = AlarmPlanner.plan(data, now, horizonDays = 2)
+        val first = plan.first { it.date == "2026-11-05" }
+        assertEquals("02:15", first.time)
+        val moved = AlarmPlanner.moveNextOccurrence(data, first, "03:00", now)
+        val updated = (moved as TimeChange.Updated).data
+        assertEquals("02:15", updated.alarms.getValue("day").first().time)
+        assertEquals("14:30", updated.alarms.getValue("night").first().time)
+        val day = updated.dayAlarms.getValue("2026-11-05")
+        assertEquals(listOf("03:00", "04:35", "06:07", "11:18"), day.times.map { it.time })
+        assertEquals("目覚まし", day.times.first().label)
+        assertTrue(!day.mute)
+        val next = AlarmPlanner.plan(updated, now, horizonDays = 2)
+        assertEquals(listOf("03:00", "04:35", "06:07", "11:18"), next.filter { it.date == "2026-11-05" }.map { it.time })
+        assertEquals("override", next.first().source)
+        assertEquals("14:30", next.first { it.date == "2026-11-06" }.time)
+        assertEquals("03:00", AlarmPlanner.nextUpcoming(next, now.toInstant().toEpochMilli())!!.time)
+        val raw = """{"shifts":{"2026-11-05":"day"},"days":{"2026-11-01":{"ot":1}},"alarms":{"day":[{"label":"目覚まし","time":"02:15"}]}}"""
+        val saved = AlarmPlanner.replaceDayAlarms(raw, updated.dayAlarms)
+        val stored = org.json.JSONObject(saved)
+        assertEquals(1, stored.getJSONObject("days").getJSONObject("2026-11-01").getInt("ot"))
+        assertEquals("02:15", stored.getJSONObject("alarms").getJSONArray("day").getJSONObject(0).getString("time"))
+        assertEquals("03:00", parseWorkData(saved).dayAlarms.getValue("2026-11-05").times.first().time)
+        assertTrue(AlarmPlanner.sameDayAlarms(saved, AlarmPlanner.dayAlarmsJson(updated.dayAlarms)))
+    }
+
+    @Test
+    fun aPassedTimeIsRefusedAndAnExistingOverrideChangesOnlyThatRow() {
+        val data = work(shifts = mapOf("2026-11-05" to "day"))
+        val now = LocalDate.parse("2026-11-05").atTime(10, 0).atZone(zone)
+        val upcoming = AlarmPlanner.plan(data, now, horizonDays = 1).single()
+        assertEquals("11:18", upcoming.time)
+        val refused = AlarmPlanner.moveNextOccurrence(data, upcoming, "09:00", now)
+        assertEquals(AlarmPlanner.TIME_PASSED, (refused as TimeChange.Rejected).message)
+        assertTrue(data.dayAlarms.isEmpty())
+        val custom = data.copy(
+            dayAlarms = mapOf(
+                "2026-11-05" to DayOverride(
+                    mute = false,
+                    times = listOf(AlarmRow("起床", "08:00", enabled = false), AlarmRow("休憩", "11:18")),
+                ),
+            ),
+        )
+        val current = AlarmPlanner.plan(custom, now, horizonDays = 1).single()
+        val moved = AlarmPlanner.moveNextOccurrence(custom, current, "12:30", now) as TimeChange.Updated
+        val times = moved.data.dayAlarms.getValue("2026-11-05").times
+        assertEquals(listOf("08:00", "12:30"), times.map { it.time })
+        assertTrue(!times[0].enabled)
+        assertEquals("02:15", moved.data.alarms.getValue("day").first().time)
+        val later = AlarmPlanner.plan(moved.data, now, horizonDays = 1).single()
+        assertEquals("12:30", later.time)
+        assertEquals("休憩", later.title)
+    }
+
+    @Test
+    fun movingOneRowKeepsASkipOnTheOtherRowOfThatDay() {
+        val data = work(shifts = mapOf("2026-11-05" to "day"))
+        val now = LocalDate.parse("2026-11-05").atTime(1, 0).atZone(zone)
+        val plan = AlarmPlanner.plan(data, now, horizonDays = 1)
+        val second = plan[1]
+        assertEquals("04:35", second.time)
+        val skips = AlarmPlanner.retargetDaySkips(setOf(second.id), "2026-11-05", second.source)
+        val moved = (AlarmPlanner.moveNextOccurrence(data, plan[0], "03:10", now) as TimeChange.Updated).data
+        val after = AlarmPlanner.alarmsToSchedule(AlarmPlanner.plan(moved, now, horizonDays = 1), skips)
+        assertEquals(listOf("03:10", "06:07", "11:18"), after.map { it.time })
+    }
+
     private fun noon(iso: String): ZonedDateTime {
         val date = LocalDate.parse(iso)
         return date.atTime(12, 0).atZone(zone)

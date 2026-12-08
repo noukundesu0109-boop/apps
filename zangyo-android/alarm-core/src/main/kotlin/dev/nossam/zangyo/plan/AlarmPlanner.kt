@@ -23,6 +23,8 @@ object AlarmPlanner {
     val ZONE: ZoneId = ZoneId.of("Asia/Tokyo")
     const val DEFAULT_HORIZON_DAYS = 21
     const val SNOOZE_MINUTES = 5
+    const val TIME_PASSED = "その時刻はもう過ぎています"
+    const val TIME_GONE = "このアラームはもうありません"
 
     val KIND_LABELS = linkedMapOf(
         "early" to "早出の昼勤",
@@ -211,6 +213,104 @@ object AlarmPlanner {
     /** 「次の5:30を鳴らさない」 */
     fun skipActionLabel(time: String): String = "次の${displayTime(time)}を鳴らさない"
 
+    /**
+     * Move one upcoming occurrence to [newTime] on its own day.
+     * The day's usual times become that date's 「この日だけのアラーム」.
+     * The kind's saved alarm list is left as it is.
+     * A time that is not still ahead is refused and nothing is copied.
+     */
+    fun moveNextOccurrence(data: WorkData, alarm: PlannedAlarm, newTime: String, now: ZonedDateTime): TimeChange {
+        if (!alarm.id.startsWith("s|")) return TimeChange.Rejected(TIME_GONE)
+        val parsed = parseTime(newTime) ?: return TimeChange.Rejected(TIME_GONE)
+        val time = "%02d:%02d".format(parsed.hour, parsed.minute)
+        val date = try {
+            LocalDate.parse(alarm.date)
+        } catch (_: DateTimeParseException) {
+            return TimeChange.Rejected(TIME_GONE)
+        }
+        val whenAt = date.atTime(parsed).atZone(ZONE)
+        if (!whenAt.toInstant().isAfter(now.withZoneSameInstant(ZONE).toInstant())) {
+            return TimeChange.Rejected(TIME_PASSED)
+        }
+        val parts = alarm.id.split("|", limit = 6)
+        if (parts.size < 6 || parts[1] != alarm.date) return TimeChange.Rejected(TIME_GONE)
+        val index = parts[3].toIntOrNull() ?: return TimeChange.Rejected(TIME_GONE)
+        val rows = rowsForOccurrence(data, alarm)
+        if (index !in rows.indices || rows[index].time != alarm.time) return TimeChange.Rejected(TIME_GONE)
+        val updated = rows.toMutableList()
+        updated[index] = rows[index].copy(time = time)
+        val dayAlarms = data.dayAlarms.toMutableMap()
+        dayAlarms[alarm.date] = DayOverride(mute = false, times = updated)
+        return TimeChange.Updated(data.copy(dayAlarms = dayAlarms))
+    }
+
+    /** Point skips for this day at the override ids. The moved row's old id no longer matches. */
+    fun retargetDaySkips(skips: Set<String>, date: String, fromKind: String): Set<String> {
+        if (fromKind == "override") return skips
+        return skips.map { id ->
+            val parts = id.split("|", limit = 6)
+            if (parts.size >= 6 && parts[0] == "s" && parts[1] == date && parts[2] == fromKind) {
+                "s|$date|override|${parts[3]}|${parts[4]}|${parts[5]}"
+            } else {
+                id
+            }
+        }.toSet()
+    }
+
+    fun dayAlarmsJson(dayAlarms: Map<String, DayOverride>): String {
+        val obj = JSONObject()
+        for (iso in dayAlarms.keys.sorted()) {
+            val override = dayAlarms.getValue(iso)
+            val item = JSONObject()
+            if (override.mute) {
+                item.put("mute", true)
+                item.put("times", JSONArray())
+            } else {
+                val times = JSONArray()
+                for (row in override.times) {
+                    times.put(
+                        JSONObject()
+                            .put("label", row.label)
+                            .put("time", row.time)
+                            .put("enabled", row.enabled),
+                    )
+                }
+                item.put("mute", false)
+                item.put("times", times)
+            }
+            obj.put(iso, item)
+        }
+        return obj.toString()
+    }
+
+    /** Replace only dayAlarms. Every other saved field stays in the JSON. */
+    fun replaceDayAlarms(json: String, dayAlarms: Map<String, DayOverride>): String {
+        val root = if (json.isBlank()) JSONObject() else JSONObject(json)
+        root.put("dayAlarms", JSONObject(dayAlarmsJson(dayAlarms)))
+        return root.toString()
+    }
+
+    fun sameDayAlarms(stateJson: String, pendingJson: String): Boolean {
+        val pending = try {
+            parseWorkData(JSONObject().put("dayAlarms", JSONObject(pendingJson)).toString()).dayAlarms
+        } catch (_: Exception) {
+            return false
+        }
+        val state = try {
+            parseWorkData(stateJson).dayAlarms
+        } catch (_: Exception) {
+            return false
+        }
+        return state == pending
+    }
+
+    private fun rowsForOccurrence(data: WorkData, alarm: PlannedAlarm): List<AlarmRow> {
+        val existing = data.dayAlarms[alarm.date]
+        if (existing != null && !existing.mute && existing.times.isNotEmpty()) return existing.times
+        if (alarm.source == "override") return existing?.times.orEmpty()
+        return data.alarms[alarm.source].orEmpty()
+    }
+
     fun displayTime(hhmm: String): String {
         val parsed = parseTime(hhmm) ?: return hhmm
         return "${parsed.hour}:${parsed.minute.toString().padStart(2, '0')}"
@@ -240,6 +340,11 @@ data class YearShiftCounts(
 ) {
     /** 出勤: day shifts plus night shifts. Early days are already inside [day]. */
     val attended: Int get() = day + night
+}
+
+sealed class TimeChange {
+    data class Updated(val data: WorkData) : TimeChange()
+    data class Rejected(val message: String) : TimeChange()
 }
 
 data class AlarmRow(val label: String, val time: String, val enabled: Boolean = true)

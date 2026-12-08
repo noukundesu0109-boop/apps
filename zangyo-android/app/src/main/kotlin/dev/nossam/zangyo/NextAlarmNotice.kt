@@ -96,6 +96,19 @@ internal object NextAlarmNotice {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
                 builder.addAction(0, AlarmPlanner.skipActionLabel(alarm.time), pending)
+                val change = Intent(context, ChangeTimeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra(AlarmIntents.EXTRA_ID, alarm.id)
+                    .putExtra(AlarmIntents.EXTRA_DATE, alarm.date)
+                    .putExtra(AlarmIntents.EXTRA_TIME, alarm.time)
+                    .putExtra(AlarmIntents.EXTRA_TITLE, alarm.title)
+                val changePending = PendingIntent.getActivity(
+                    context,
+                    AlarmIntents.NEXT_CHANGE_TIME_REQUEST,
+                    change,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                builder.addAction(0, context.getString(R.string.next_alarm_change_time), changePending)
             }
         }
         return builder.build()

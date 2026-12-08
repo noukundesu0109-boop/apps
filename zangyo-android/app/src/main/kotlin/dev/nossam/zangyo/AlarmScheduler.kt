@@ -10,6 +10,7 @@ import dev.nossam.zangyo.plan.AlarmPlanner
 import dev.nossam.zangyo.plan.PlannedAlarm
 import dev.nossam.zangyo.plan.SnoozePlan
 import dev.nossam.zangyo.plan.SnoozeRecord
+import dev.nossam.zangyo.plan.TimeChange
 import dev.nossam.zangyo.plan.WorkData
 import dev.nossam.zangyo.plan.parseWorkData
 import dev.nossam.zangyo.plan.plannedToJson
@@ -21,11 +22,17 @@ import java.util.concurrent.Executors
 internal object UiBridge {
     var scheduleSink: ((String) -> Unit)? = null
     var permissionSink: ((String) -> Unit)? = null
+    var dayAlarmSink: ((String) -> Unit)? = null
     var lastSchedule: String? = null
 
     fun publishSchedule(json: String) {
         lastSchedule = json
         val sink = scheduleSink ?: return
+        android.os.Handler(android.os.Looper.getMainLooper()).post { sink(json) }
+    }
+
+    fun publishDayAlarms(json: String) {
+        val sink = dayAlarmSink ?: return
         android.os.Handler(android.os.Looper.getMainLooper()).post { sink(json) }
     }
 }
@@ -48,10 +55,61 @@ internal object AlarmScheduler {
     fun updateWork(context: Context, json: String) {
         val app = context.applicationContext
         val schedule = synchronized(lock) {
-            AlarmStore(app).writeWork(json)
+            val store = AlarmStore(app)
+            store.writeWork(json)
+            val pending = store.readPendingDayAlarms()
+            if (pending != null && AlarmPlanner.sameDayAlarms(json, pending)) {
+                store.writePendingDayAlarms(null)
+            }
             rebuild(app)
         }
         UiBridge.publishSchedule(schedule)
+    }
+
+    /** Move the one upcoming alarm [id] to [newTime] on that same day. Null means it was saved. */
+    fun changeNextTime(context: Context, id: String, newTime: String, onResult: (String?) -> Unit) {
+        if (!id.startsWith("s|") || id.length > 400) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(AlarmPlanner.TIME_GONE) }
+            return
+        }
+        val app = context.applicationContext
+        executor.execute {
+            val message = try {
+                synchronized(lock) {
+                    val store = AlarmStore(app)
+                    val raw = store.readWork().orEmpty()
+                    val data = readWork(store)
+                    val now = ZonedDateTime.now(AlarmPlanner.ZONE)
+                    val alarm = AlarmPlanner.plan(data, now).firstOrNull { it.id == id }
+                        ?: return@synchronized AlarmPlanner.TIME_GONE
+                    when (val change = AlarmPlanner.moveNextOccurrence(data, alarm, newTime, now)) {
+                        is TimeChange.Rejected -> change.message
+                        is TimeChange.Updated -> {
+                            store.writeWork(AlarmPlanner.replaceDayAlarms(raw, change.data.dayAlarms))
+                            val pending = AlarmPlanner.dayAlarmsJson(change.data.dayAlarms)
+                            store.writePendingDayAlarms(pending)
+                            store.writeSkips(AlarmPlanner.retargetDaySkips(store.readSkips(), alarm.date, alarm.source))
+                            val schedule = rebuild(app)
+                            UiBridge.publishSchedule(schedule)
+                            UiBridge.publishDayAlarms(pending)
+                            null
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "could not move the next alarm", error)
+                "変更できませんでした"
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(message) }
+        }
+    }
+
+    fun deliverPendingDayAlarms(context: Context) {
+        val app = context.applicationContext
+        executor.execute {
+            val pending = synchronized(lock) { AlarmStore(app).readPendingDayAlarms() } ?: return@execute
+            UiBridge.publishDayAlarms(pending)
+        }
     }
 
     fun snooze(context: Context, title: String, detail: String) {
@@ -154,8 +212,8 @@ internal object AlarmScheduler {
         val codes = assignCodes(ids, previous)
         val exact = manager != null && canExact(context)
         if (manager != null) {
-            for (alarm in planned) {
-                scheduleFire(context, manager, codes.getValue(alarm.id), alarm, exact)
+            planned.forEachIndexed { index, alarm ->
+                scheduleFire(context, manager, codes.getValue(alarm.id), alarm, exact, clock = index == 0)
             }
             scheduleMaintenance(context, manager, codes.getValue("maintenance"), maintenanceAt(now), exact)
         }
@@ -210,6 +268,7 @@ internal object AlarmScheduler {
         requestCode: Int,
         alarm: PlannedAlarm,
         exact: Boolean,
+        clock: Boolean,
     ) {
         val intent = Intent(context, AlarmReceiver::class.java).setAction(AlarmIntents.ACTION_FIRE).apply {
             putExtra(AlarmIntents.EXTRA_ID, alarm.id)
@@ -225,8 +284,10 @@ internal object AlarmScheduler {
         )
         val show = NextAlarmNotice.showTab(context)
         try {
-            if (exact) {
+            if (exact && clock) {
                 manager.setAlarmClock(AlarmManager.AlarmClockInfo(alarm.triggerAtMillis, show), operation)
+            } else if (exact) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarm.triggerAtMillis, operation)
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alarm.triggerAtMillis, operation)
             }

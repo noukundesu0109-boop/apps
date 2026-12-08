@@ -97,7 +97,10 @@ class MainActivity : AppCompatActivity(), ZangyoJsBridge.Ui {
                 deliver("window.__zangyoPermStatus", PermissionGate.statusJson(this@MainActivity))
                 UiBridge.lastSchedule?.let { deliver("window.__zangyoShowSchedule", it) }
                 openAlarmTab()
+                AlarmScheduler.deliverPendingDayAlarms(this@MainActivity)
                 webView?.postDelayed({ openAlarmTab() }, 400)
+                webView?.postDelayed({ AlarmScheduler.deliverPendingDayAlarms(this@MainActivity) }, 400)
+                webView?.postDelayed({ AlarmScheduler.deliverPendingDayAlarms(this@MainActivity) }, 1200)
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -161,6 +164,7 @@ class MainActivity : AppCompatActivity(), ZangyoJsBridge.Ui {
         webView.addJavascriptInterface(ZangyoJsBridge(applicationContext, this), "ZangyoNative")
         UiBridge.scheduleSink = scheduleSink
         UiBridge.permissionSink = permissionSink
+        UiBridge.dayAlarmSink = dayAlarmSink
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -226,10 +230,23 @@ class MainActivity : AppCompatActivity(), ZangyoJsBridge.Ui {
     private val permissionSink: (String) -> Unit = { json ->
         runOnUiThread { deliver("window.__zangyoPermStatus", json) }
     }
+    private val dayAlarmSink: (String) -> Unit = { json ->
+        runOnUiThread { applyDayAlarms(json) }
+    }
+
+    private fun applyDayAlarms(json: String) {
+        if (!::webView.isInitialized) return
+        val quoted = JSONObject.quote(json)
+        webView.evaluateJavascript(
+            "(function(){try{if(typeof window.__zangyoSet!=='function')return false;var dayAlarms=JSON.parse($quoted);window.__zangyoSet(function(state){return Object.assign({},state,{dayAlarms:dayAlarms})});return true}catch(e){return false}})()",
+            null,
+        )
+    }
 
     override fun onDestroy() {
         if (UiBridge.scheduleSink === scheduleSink) UiBridge.scheduleSink = null
         if (UiBridge.permissionSink === permissionSink) UiBridge.permissionSink = null
+        if (UiBridge.dayAlarmSink === dayAlarmSink) UiBridge.dayAlarmSink = null
         webView.destroy()
         super.onDestroy()
     }

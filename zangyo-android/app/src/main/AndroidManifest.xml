@@ -49,6 +49,16 @@
             android:turnScreenOn="true"
             android:theme="@style/Theme.Zangyo.Alarm" />
 
+        <activity
+            android:name=".ChangeTimeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Zangyo.TimeChange" />
+
         <service
             android:name=".AlarmRingService"
             android:exported="false"

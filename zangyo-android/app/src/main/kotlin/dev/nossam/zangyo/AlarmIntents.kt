@@ -20,6 +20,9 @@ internal object AlarmIntents {
     const val NEXT_NOTIFICATION_ID = 4102
     const val FALLBACK_NOTIFICATION_ID = 4104
     const val NEXT_SKIP_REQUEST = 4103
+    const val NEXT_CHANGE_TIME_REQUEST = 4106
     const val NEXT_CANCEL_SNOOZE_REQUEST = 4105
+    const val EXTRA_DATE = "date"
+    const val EXTRA_TIME = "time"
     const val SHOW_TAB_REQUEST = 8
 }

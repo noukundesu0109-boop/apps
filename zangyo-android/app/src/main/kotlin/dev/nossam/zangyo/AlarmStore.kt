@@ -97,6 +97,17 @@ internal class AlarmStore(context: Context) {
         write(file("skipped-alarms.json"), JSONObject().put("ids", array).toString())
     }
 
+    fun readPendingDayAlarms(): String? = read(file("pending-day-alarms.json"))
+
+    fun writePendingDayAlarms(json: String?) {
+        val target = file("pending-day-alarms.json")
+        if (json.isNullOrBlank()) {
+            target.delete()
+        } else {
+            write(target, json)
+        }
+    }
+
     fun writeCodes(codes: Map<String, Int>) {
         val ids = JSONObject()
         for ((id, code) in codes) ids.put(id, code)
