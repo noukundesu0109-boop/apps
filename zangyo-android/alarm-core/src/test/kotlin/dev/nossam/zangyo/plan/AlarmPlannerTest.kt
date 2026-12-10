@@ -643,6 +643,32 @@ class AlarmPlannerTest {
         assertEquals(listOf("03:10", "06:07", "11:18"), after.map { it.time })
     }
 
+    @Test
+    fun rememberedEndDayStaysUntilItIsSavedAndAFutureDayFallsBackToToday() {
+        assertEquals("2026-12-10", AlarmPlanner.entryFocus(null, "2026-12-10"))
+        assertEquals("2026-12-10", AlarmPlanner.entryFocus("", "2026-12-10"))
+        assertEquals("2026-12-10", AlarmPlanner.entryFocus("not-a-day", "2026-12-10"))
+        assertEquals("2026-12-09", AlarmPlanner.entryFocus("2026-12-09", "2026-12-10"))
+        assertEquals("2026-12-10", AlarmPlanner.entryFocus("2026-12-10", "2026-12-10"))
+        assertEquals("2026-12-10", AlarmPlanner.entryFocus("2026-12-11", "2026-12-10"))
+    }
+
+    @Test
+    fun savingTheEndTimeMovesToTheNextWorkDayAndSkipsOffLeaveAndBlankDays() {
+        val shifts = mapOf(
+            "2026-12-10" to "night",
+            "2026-12-11" to "off",
+            "2026-12-13" to "day",
+            "2026-01-31" to "night",
+            "2026-02-02" to "day",
+        )
+        val leave = setOf("2026-12-12")
+        assertEquals("2026-12-13", AlarmPlanner.nextWorkDay("2026-12-10", shifts, leave))
+        assertEquals("2026-02-02", AlarmPlanner.nextWorkDay("2026-01-31", shifts, leave))
+        assertNull(AlarmPlanner.nextWorkDay("2026-12-13", shifts, leave, limit = 3))
+        assertNull(AlarmPlanner.nextWorkDay("bad", shifts, leave))
+    }
+
     private fun noon(iso: String): ZonedDateTime {
         val date = LocalDate.parse(iso)
         return date.atTime(12, 0).atZone(zone)

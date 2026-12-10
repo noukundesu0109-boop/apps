@@ -214,6 +214,36 @@ object AlarmPlanner {
     fun skipActionLabel(time: String): String = "次の${displayTime(time)}を鳴らさない"
 
     /**
+     * The day kept for entering 終了 (残業). A missing or future day falls back to [today].
+     * ISO dates compare in calendar order.
+     */
+    fun entryFocus(remembered: String?, today: String): String {
+        if (remembered == null || !isIsoDate(remembered) || remembered > today) return today
+        return remembered
+    }
+
+    /**
+     * The next day after [from] that is a day or night shift.
+     * 休日, 年休, and days with no shift are skipped. Looks up to [limit] days ahead.
+     */
+    fun nextWorkDay(
+        from: String,
+        shifts: Map<String, String>,
+        leave: Set<String>,
+        limit: Int = 62,
+    ): String? {
+        if (!isIsoDate(from) || limit < 1) return null
+        var date = LocalDate.parse(from).plusDays(1)
+        repeat(limit) {
+            val iso = date.toString()
+            val shift = shifts[iso]
+            if (iso !in leave && (shift == "day" || shift == "night")) return iso
+            date = date.plusDays(1)
+        }
+        return null
+    }
+
+    /**
      * Move one upcoming occurrence to [newTime] on its own day.
      * The day's usual times become that date's 「この日だけのアラーム」.
      * The kind's saved alarm list is left as it is.
