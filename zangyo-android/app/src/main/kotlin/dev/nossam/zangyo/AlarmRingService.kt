@@ -11,8 +11,12 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import dev.nossam.zangyo.plan.AlarmSound
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -26,6 +30,22 @@ class AlarmRingService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var title: String = "アラーム"
     private var detail: String = ""
+    private val rampHandler = Handler(Looper.getMainLooper())
+    private var rampStart = 0L
+    private var rampTarget = AlarmSound.DEFAULT_PERCENT
+    private var rampMs = 0L
+    private var deviceAtStart: Int? = null
+    private val rampTick = object : Runnable {
+        override fun run() {
+            val elapsed = SystemClock.elapsedRealtime() - rampStart
+            AlarmLevels.begin(
+                this@AlarmRingService,
+                VOLUME_OWNER,
+                AlarmSound.percentAt(elapsed, rampTarget, ramp = true, rampMs),
+            )
+            if (elapsed < rampMs) rampHandler.postDelayed(this, 100L)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -44,6 +64,7 @@ class AlarmRingService : Service() {
                 return START_NOT_STICKY
             }
         }
+        AlarmPreview.stop(this)
         title = intent?.getStringExtra(AlarmIntents.EXTRA_TITLE)?.ifBlank { null } ?: "アラーム"
         detail = intent?.getStringExtra(AlarmIntents.EXTRA_DETAIL).orEmpty()
         ensureAlarmChannel(this)
@@ -144,6 +165,7 @@ class AlarmRingService : Service() {
             focus = request
             audio.requestAudioFocus(request)
         }
+        applyVolume()
         val created = MediaPlayer()
         player = created
         created.setAudioAttributes(attributes)
@@ -194,7 +216,21 @@ class AlarmRingService : Service() {
         sendBroadcast(Intent(AlarmIntents.ACTION_CLOSE).setPackage(packageName))
     }
 
+    private fun applyVolume() {
+        val settings = AlarmSound.parse(AlarmStore(this).readWork())
+        if (deviceAtStart == null) deviceAtStart = AlarmLevels.devicePercent(this)
+        rampTarget = AlarmSound.resolvedPercent(settings.volumePercent, deviceAtStart)
+        rampMs = if (settings.ramp) settings.rampSeconds * 1000L else 0L
+        rampStart = SystemClock.elapsedRealtime()
+        rampHandler.removeCallbacks(rampTick)
+        AlarmLevels.begin(this, VOLUME_OWNER, AlarmSound.percentAt(0L, rampTarget, settings.ramp, rampMs))
+        if (settings.ramp && rampMs > 0L && rampTarget > 0) rampHandler.post(rampTick)
+    }
+
     private fun releaseSound() {
+        rampHandler.removeCallbacks(rampTick)
+        deviceAtStart = null
+        AlarmLevels.end(this, VOLUME_OWNER)
         releasePlayer()
         val audio = getSystemService(AudioManager::class.java)
         val request = focus
@@ -233,5 +269,7 @@ class AlarmRingService : Service() {
         fun clearRinging() {
             ringing.set(false)
         }
+
+        private const val VOLUME_OWNER = "ring"
     }
 }

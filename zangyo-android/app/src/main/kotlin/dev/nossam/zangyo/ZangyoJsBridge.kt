@@ -82,4 +82,16 @@ class ZangyoJsBridge(
     fun requestNotifications() {
         main.post { ui.requestNotifications() }
     }
+
+    /** Current phone alarm level, as a percent of its maximum. 80 when it cannot be read. */
+    @JavascriptInterface
+    fun getAlarmVolume(): String = (AlarmLevels.devicePercent(appContext) ?: 80).toString()
+
+    /** Play about two seconds at [volume] (0-100). Does nothing while an alarm is ringing. */
+    @JavascriptInterface
+    fun previewAlarm(volume: String) {
+        val percent = volume.toIntOrNull() ?: return
+        if (percent !in 0..100) return
+        main.post { AlarmPreview.play(appContext, percent) }
+    }
 }

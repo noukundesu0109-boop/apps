@@ -78,6 +78,9 @@
     ".za-ok{background:#e7f1eb;color:#1f5c45;border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 12px}",
     ".za-msg{min-height:1.2em;color:#b42318;font-size:14px;margin:8px 0 0}",
     "label.za-field{display:block;margin:10px 0;font-size:14px;color:#6f675c}",
+    ".za-vol{display:flex;align-items:center;gap:8px;color:#1c1917;font-size:15px;font-weight:700}",
+    ".za-vol input[type=range]{flex:1;min-width:0;height:32px}",
+    ".za-vol b{font-variant-numeric:tabular-nums;min-width:3.2em;text-align:right}",
     "label.za-field .za-input{margin-top:4px}",
     ".za-notice{display:flex;align-items:flex-start;gap:8px;font-size:15px;line-height:1.4;margin:0 0 8px;color:#1c1917}",
     ".za-notice input{width:18px;height:18px;margin-top:2px}",
@@ -410,11 +413,58 @@
     }).join("");
   }
 
+  function deviceVolume() {
+    try {
+      if (window.ZangyoNative && ZangyoNative.getAlarmVolume) {
+        var n = Number(ZangyoNative.getAlarmVolume());
+        if (Number.isInteger(n) && n >= 0 && n <= 100) return n;
+      }
+    } catch (e) {}
+    return 80;
+  }
+
+  function soundOf(data) {
+    data = data || {};
+    var saved = Number.isInteger(data.alarmVolume) && data.alarmVolume >= 0 && data.alarmVolume <= 100;
+    return {
+      volume: saved ? data.alarmVolume : deviceVolume(),
+      ramp: data.alarmRamp === true,
+      sec: data.alarmRampSec === 60 || data.alarmRampSec === 120 ? data.alarmRampSec : 30
+    };
+  }
+
+  function writeSound(patch) {
+    if (typeof window.__zangyoSet !== "function") return;
+    window.__zangyoSet(function (state) {
+      var cur = soundOf(state);
+      var next = Object.assign({}, cur, patch);
+      var sec = next.sec === 60 || next.sec === 120 ? next.sec : 30;
+      var volume = Number(next.volume);
+      if (!Number.isInteger(volume) || volume < 0 || volume > 100) volume = cur.volume;
+      return Object.assign({}, state, { alarmVolume: volume, alarmRamp: !!next.ramp, alarmRampSec: sec });
+    });
+  }
+
+  function soundCard() {
+    var sound = soundOf(stateNow());
+    return '<section class="za-card"><h2>音量</h2>' +
+      '<p class="za-muted">勤務のアラームもリマインドも、この大きさで鳴ります。スマホのアラーム音量とは別に覚えておきます。</p>' +
+      '<label class="za-vol">音量 <input type="range" min="0" max="100" step="1" data-act="alarm-volume" value="' + sound.volume + '" aria-label="音量"><b data-vol-label>' + sound.volume + '%</b></label>' +
+      '<div class="za-actions"><button type="button" class="za-btn" data-act="preview-alarm">試しに鳴らす</button></div>' +
+      '<label class="za-notice"><input type="checkbox" data-act="alarm-ramp"' + (sound.ramp ? " checked" : "") + ">だんだん大きく</label>" +
+      '<label class="za-field">大きくなるまでの時間<select class="za-input" data-act="alarm-ramp-sec" aria-label="大きくなるまでの時間">' +
+      '<option value="30"' + (sound.sec === 30 ? " selected" : "") + ">30秒</option>" +
+      '<option value="60"' + (sound.sec === 60 ? " selected" : "") + ">1分</option>" +
+      '<option value="120"' + (sound.sec === 120 ? " selected" : "") + ">2分</option>" +
+      "</select></label></section>";
+  }
+
   function renderAlarms() {
     if (!alarmDraft) loadAlarms();
     panel.innerHTML =
       "<h1>アラーム</h1>" +
       '<p class="za-lead">勤務の種類ごとに、鳴る時刻をいくつでも入れられます。名前は空でも大丈夫です。オフにした時刻は鳴りません。休みと年休は、最初は空です。ロック中でも画面いっぱいに出て、5分後にもう一度鳴らせます。</p>' +
+      soundCard() +
       '<div id="za-perm"></div>' +
       '<section class="za-card"><h2>次に鳴る</h2><div id="za-next"></div></section>' +
       "<h2>アラームの設定</h2>" +
@@ -424,8 +474,25 @@
     refreshBits();
   }
 
+  panel.addEventListener("input", function (event) {
+    var target = event.target;
+    if (!target || target.dataset.act !== "alarm-volume") return;
+    var volume = Number(target.value);
+    var label = target.parentNode && target.parentNode.querySelector("[data-vol-label]");
+    if (label) label.textContent = volume + "%";
+    writeSound({ volume: volume });
+  });
+
   panel.addEventListener("change", function (event) {
     var target = event.target;
+    if (target && target.dataset.act === "alarm-ramp") {
+      writeSound({ ramp: !!target.checked });
+      return;
+    }
+    if (target && target.dataset.act === "alarm-ramp-sec") {
+      writeSound({ sec: Number(target.value) });
+      return;
+    }
     if (target.dataset && target.dataset.earlyHours) {
       commitWeekdayHours(Number(target.dataset.earlyHours), target.value);
       return;
@@ -453,6 +520,11 @@
     var target = event.target.closest("[data-act]");
     if (!target) return;
     var act = target.dataset.act;
+    if (act === "preview-alarm") {
+      var sound = soundOf(stateNow());
+      if (window.ZangyoNative && ZangyoNative.previewAlarm) ZangyoNative.previewAlarm(String(sound.volume));
+      return;
+    }
     if (act === "perm") {
       if (window.ZangyoNative && ZangyoNative.openPermissions) ZangyoNative.openPermissions();
       return;
