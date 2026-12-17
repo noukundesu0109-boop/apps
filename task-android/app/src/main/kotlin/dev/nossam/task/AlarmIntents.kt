@@ -22,6 +22,7 @@ internal object AlarmIntents {
     const val EXTRA_ITEM = "item"
     const val EXTRA_TAB = "tab"
     const val EXTRA_LEAD = "lead"
+    const val EXTRA_LEAD_RING = "leadRing"
     const val EXTRA_SILENT = "silent"
     const val CHANNEL_ID = "task-alarms"
     const val SUMMARY_CHANNEL_ID = "task-summary"

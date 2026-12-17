@@ -88,6 +88,9 @@ class AlarmActivity : AppCompatActivity() {
         timeText = intent.getStringExtra(AlarmIntents.EXTRA_TIME).orEmpty()
         findViewById<TextView>(R.id.alarmTitle).text = titleText
         findViewById<TextView>(R.id.alarmDetail).text = detailText
+        if (intent.getBooleanExtra(AlarmIntents.EXTRA_LEAD_RING, false)) {
+            findViewById<TextView>(R.id.alarmKicker).text = "前の通知"
+        }
     }
 
     private fun dismiss() {

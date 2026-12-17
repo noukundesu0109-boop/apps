@@ -47,6 +47,8 @@ internal class AlarmReceiver : BroadcastReceiver() {
                         putExtra(AlarmIntents.EXTRA_TAB, intent.getStringExtra(AlarmIntents.EXTRA_TAB))
                         putExtra(AlarmIntents.EXTRA_DATE, date)
                         putExtra(AlarmIntents.EXTRA_TIME, time)
+                        putExtra(AlarmIntents.EXTRA_LEAD, intent.getIntExtra(AlarmIntents.EXTRA_LEAD, 0))
+                        putExtra(AlarmIntents.EXTRA_LEAD_RING, intent.getBooleanExtra(AlarmIntents.EXTRA_LEAD_RING, false))
                     }
                     try {
                         ContextCompat.startForegroundService(app, service)

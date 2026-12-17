@@ -34,6 +34,7 @@ class AlarmRingService : Service() {
     private var tabId: String = ""
     private var ringDate: String = ""
     private var ringTime: String = ""
+    private var leadRing: Boolean = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -41,12 +42,12 @@ class AlarmRingService : Service() {
         when (intent?.action) {
             AlarmIntents.ACTION_DISMISS -> {
                 rememberItem(intent)
-                stopFromButton(markDone = TaskAlarms.doneOnStop(this))
+                stopFromButton(markDone = !leadRing && TaskAlarms.doneOnStop(this))
                 return START_NOT_STICKY
             }
             AlarmIntents.ACTION_MARK_DONE -> {
                 rememberItem(intent)
-                stopFromButton(markDone = true)
+                stopFromButton(markDone = !leadRing)
                 return START_NOT_STICKY
             }
             AlarmIntents.ACTION_LATER -> {
@@ -107,7 +108,7 @@ class AlarmRingService : Service() {
                     return START_NOT_STICKY
                 }
                 rememberItem(intent)
-                stopFromButton(markDone = TaskAlarms.doneOnStop(this))
+                stopFromButton(markDone = !leadRing && TaskAlarms.doneOnStop(this))
                 return START_NOT_STICKY
             }
         }
@@ -118,6 +119,7 @@ class AlarmRingService : Service() {
         tabId = intent?.getStringExtra(AlarmIntents.EXTRA_TAB).orEmpty()
         ringDate = intent?.getStringExtra(AlarmIntents.EXTRA_DATE).orEmpty()
         ringTime = intent?.getStringExtra(AlarmIntents.EXTRA_TIME).orEmpty()
+        leadRing = intent?.getBooleanExtra(AlarmIntents.EXTRA_LEAD_RING, false) == true
         live.set(LiveRing(kind, itemId, tabId, ringDate, ringTime))
         closedByButton.set(false)
         ensureAlarmChannel(this)
@@ -192,6 +194,7 @@ class AlarmRingService : Service() {
             putExtra(AlarmIntents.EXTRA_TAB, tabId)
             putExtra(AlarmIntents.EXTRA_DATE, ringDate)
             putExtra(AlarmIntents.EXTRA_TIME, ringTime)
+            putExtra(AlarmIntents.EXTRA_LEAD_RING, leadRing)
         }
     }
 
@@ -203,6 +206,9 @@ class AlarmRingService : Service() {
         intent.getStringExtra(AlarmIntents.EXTRA_TAB)?.let { tabId = it }
         intent.getStringExtra(AlarmIntents.EXTRA_DATE)?.let { ringDate = it }
         intent.getStringExtra(AlarmIntents.EXTRA_TIME)?.let { ringTime = it }
+        if (intent.hasExtra(AlarmIntents.EXTRA_LEAD_RING)) {
+            leadRing = intent.getBooleanExtra(AlarmIntents.EXTRA_LEAD_RING, false)
+        }
     }
 
     private fun stopFromButton(markDone: Boolean) {
@@ -226,6 +232,7 @@ class AlarmRingService : Service() {
             putExtra(AlarmIntents.EXTRA_TAB, tabId)
             putExtra(AlarmIntents.EXTRA_DATE, ringDate)
             putExtra(AlarmIntents.EXTRA_TIME, ringTime)
+            putExtra(AlarmIntents.EXTRA_LEAD_RING, leadRing)
         }
     }
 

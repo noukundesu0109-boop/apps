@@ -460,11 +460,14 @@ object MemoPlanner {
             if (minutes <= 0) continue
             val at = alarm.triggerAtMillis - minutes * 60_000L
             if (at <= nowMillis) continue
+            val rings = alarm.kind == KIND_MEMO &&
+                board.memos.firstOrNull { it.id == alarm.itemId }?.leadAlarm == true
             out += alarm.copy(
                 id = "p|${alarm.id}",
                 triggerAtMillis = at,
                 detail = leadLabel(minutes),
                 leadMinutes = minutes,
+                leadAlarm = rings,
             )
         }
         return out
@@ -533,11 +536,17 @@ object MemoPlanner {
     const val LATER_MINUTES = 10
     val LEAD_CHOICES = setOf(0, 5, 10, 15, 30, 60)
 
-    /** Whether stopping the alarm should also mark the item done. */
-    fun marksDone(stop: AlarmStop, doneOnStop: Boolean): Boolean = when (stop) {
-        AlarmStop.DoneButton -> true
-        AlarmStop.Later -> false
-        AlarmStop.Other -> doneOnStop
+    /**
+     * Whether stopping the alarm should also mark the item done.
+     * A lead alarm only warns ahead of time, so stopping it never finishes the memo.
+     */
+    fun marksDone(stop: AlarmStop, doneOnStop: Boolean, leadRing: Boolean = false): Boolean {
+        if (leadRing) return false
+        return when (stop) {
+            AlarmStop.DoneButton -> true
+            AlarmStop.Later -> false
+            AlarmStop.Other -> doneOnStop
+        }
     }
 
     fun parseTime(text: String?): LocalTime? {
@@ -577,6 +586,7 @@ data class MemoEntry(
     val time: String?,
     val done: Boolean,
     val lead: Int? = null,
+    val leadAlarm: Boolean = false,
 )
 
 enum class AlarmStop { DoneButton, Later, Other }
@@ -592,6 +602,7 @@ data class PlannedMemoAlarm(
     val kind: String = MemoPlanner.KIND_MEMO,
     val tabId: String = "",
     val leadMinutes: Int = 0,
+    val leadAlarm: Boolean = false,
     val sourceDate: String = "",
     val sourceTime: String = "",
     val silent: Boolean = false,
@@ -1229,7 +1240,16 @@ private fun readMemos(array: JSONArray): List<MemoEntry> {
         val time = item.optString("time").takeIf { MemoPlanner.parseTime(it) != null }
         val done = item.optString("done").let { MemoPlanner.parseDate(it) != null }
         val id = item.optString("id").ifBlank { "m$i" }
-        out += MemoEntry(id = id, text = text, due = due, time = time, done = done, lead = readLead(item.opt("lead")))
+        val leadAlarm = item.has("leadAlarm") && item.opt("leadAlarm") is Boolean && item.getBoolean("leadAlarm")
+        out += MemoEntry(
+            id = id,
+            text = text,
+            due = due,
+            time = time,
+            done = done,
+            lead = readLead(item.opt("lead")),
+            leadAlarm = leadAlarm,
+        )
     }
     return out
 }

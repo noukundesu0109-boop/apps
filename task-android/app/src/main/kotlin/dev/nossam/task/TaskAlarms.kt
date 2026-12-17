@@ -393,6 +393,7 @@ internal object TaskAlarms {
                 else -> AlarmIntents.ACTION_FIRE
             }
             manager.cancel(pendingBroadcast(context, action, code))
+            if (id.startsWith("p|")) manager.cancel(pendingBroadcast(context, AlarmIntents.ACTION_FIRE, code))
         }
     }
 
@@ -472,10 +473,25 @@ internal object TaskAlarms {
         alarm: PlannedMemoAlarm,
         exact: Boolean,
     ) {
-        val intent = Intent(context, AlarmReceiver::class.java).setAction(AlarmIntents.ACTION_LEAD).apply {
-            putExtra(AlarmIntents.EXTRA_TITLE, alarm.title)
-            putExtra(AlarmIntents.EXTRA_ID, alarm.time)
-            putExtra(AlarmIntents.EXTRA_LEAD, alarm.leadMinutes)
+        val intent = if (alarm.leadAlarm) {
+            Intent(context, AlarmReceiver::class.java).setAction(AlarmIntents.ACTION_FIRE).apply {
+                putExtra(AlarmIntents.EXTRA_ID, alarm.id)
+                putExtra(AlarmIntents.EXTRA_TITLE, alarm.title)
+                putExtra(AlarmIntents.EXTRA_DETAIL, "${alarm.detail} ${alarm.time}".trim())
+                putExtra(AlarmIntents.EXTRA_KIND, alarm.kind)
+                putExtra(AlarmIntents.EXTRA_ITEM, alarm.itemId)
+                putExtra(AlarmIntents.EXTRA_TAB, alarm.tabId)
+                putExtra(AlarmIntents.EXTRA_DATE, alarm.date)
+                putExtra(AlarmIntents.EXTRA_TIME, alarm.time)
+                putExtra(AlarmIntents.EXTRA_LEAD, alarm.leadMinutes)
+                putExtra(AlarmIntents.EXTRA_LEAD_RING, true)
+            }
+        } else {
+            Intent(context, AlarmReceiver::class.java).setAction(AlarmIntents.ACTION_LEAD).apply {
+                putExtra(AlarmIntents.EXTRA_TITLE, alarm.title)
+                putExtra(AlarmIntents.EXTRA_ID, alarm.time)
+                putExtra(AlarmIntents.EXTRA_LEAD, alarm.leadMinutes)
+            }
         }
         val operation = PendingIntent.getBroadcast(
             context,
