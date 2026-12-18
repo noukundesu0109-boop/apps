@@ -682,19 +682,32 @@ class AlarmPlannerTest {
 
     @Test
     fun closingAfterAnOvertimeEditAdvancesButAnUnchangedDayDoesNot() {
-        assertTrue(AlarmPlanner.closeAdvances(force = true, before = 1.5, after = 1.5))
-        assertTrue(AlarmPlanner.closeAdvances(force = false, before = null, after = 2.0))
-        assertTrue(AlarmPlanner.closeAdvances(force = false, before = 1.0, after = 1.5))
-        assertFalse(AlarmPlanner.closeAdvances(force = false, before = 2.0, after = 2.0))
-        assertFalse(AlarmPlanner.closeAdvances(force = true, before = 2.0, after = null))
-        assertFalse(AlarmPlanner.closeAdvances(force = false, before = 2.0, after = null))
+        assertTrue(AlarmPlanner.closeAdvances(force = true, after = AlarmPlanner.DayHours(over = 1.5)))
+        assertTrue(AlarmPlanner.closeAdvances(force = false, after = AlarmPlanner.DayHours(over = 2.0)))
+        assertTrue(
+            AlarmPlanner.closeAdvances(
+                force = false,
+                before = AlarmPlanner.DayHours(over = 1.0),
+                after = AlarmPlanner.DayHours(over = 1.5),
+            ),
+        )
+        assertFalse(
+            AlarmPlanner.closeAdvances(
+                force = false,
+                before = AlarmPlanner.DayHours(over = 2.0),
+                after = AlarmPlanner.DayHours(over = 2.0),
+            ),
+        )
+        assertFalse(AlarmPlanner.closeAdvances(force = true, before = AlarmPlanner.DayHours(over = 2.0)))
+        assertFalse(AlarmPlanner.closeAdvances(force = false, before = AlarmPlanner.DayHours(over = 2.0)))
         val html = File(repoRoot(), "zangyo-app/index.html").readText()
         assertTrue(html.contains("entryFocus=(remembered,today)=>ct.test(remembered||``)?remembered:today"))
         assertTrue(!html.contains("remembered<=today?remembered:today"))
         assertTrue(html.contains("onClick:()=>finishDay(!0),children:(0,A.jsxs)(`div`,{role:`dialog`"))
         assertTrue(html.contains("onClick:()=>finishDay(!0),children:(0,A.jsx)(Ae,{size:20})"))
         assertTrue(html.contains("onClick:()=>finishDay(!1)"))
-        assertTrue(html.contains("sheetOver.current=(n.days[e]||{}).over"))
+        assertTrue(html.contains("sheetOver.current=n.days[e]||{}"))
+        assertTrue(html.contains("hourTriple=e=>{let d=e||{};return[overNum(d.early),overNum(d.over),overNum(d.holiday)]}"))
         assertTrue(html.contains("(0,l.useState)(Xe(focus0))"))
         assertTrue(html.contains("Number(focus0.slice(0,4))"))
         val script = File.createTempFile("entry-focus", ".js")
@@ -718,11 +731,20 @@ class AlarmPlannerTest {
             if (api.entryFocus(monday, '2026-12-18') !== monday) throw new Error('reload friday');
             if (api.entryFocus(january, '2026-12-25') !== january) throw new Error('reload year');
             if (api.entryFocus(null, '2026-12-18') !== '2026-12-18') throw new Error('blank');
-            if (!api.closeAdvances(false, null, 1.5)) throw new Error('new overtime should advance on close');
-            if (!api.closeAdvances(false, 1, 2)) throw new Error('changed overtime should advance on close');
-            if (api.closeAdvances(false, 2, 2)) throw new Error('unchanged day must stay');
-            if (!api.closeAdvances(true, 2, 2)) throw new Error('save still advances when overtime is present');
-            if (api.closeAdvances(true, 2, null)) throw new Error('empty overtime must not advance');
+            if (!api.closeAdvances(false, {}, {over:1.5})) throw new Error('new overtime should advance on close');
+            if (!api.closeAdvances(false, {over:1}, {over:2})) throw new Error('changed overtime should advance on close');
+            if (api.closeAdvances(false, {over:2}, {over:2})) throw new Error('unchanged day must stay');
+            if (!api.closeAdvances(true, {over:2}, {over:2})) throw new Error('save still advances when overtime is present');
+            if (api.closeAdvances(true, {over:2}, {})) throw new Error('empty overtime must not advance');
+            const midweek = {'2026-12-16':'off','2026-12-18':'day'};
+            const midLeave = ['2026-12-17'];
+            if (api.nextWorkDay('2026-12-16', midweek, midLeave) !== '2026-12-18') throw new Error('holiday hours next day');
+            if (!api.closeAdvances(true, {}, {early:0.5})) throw new Error('save should advance for early hours only');
+            if (!api.closeAdvances(false, {}, {early:0.5})) throw new Error('close should advance after entering early hours');
+            if (api.closeAdvances(false, {early:0.5}, {early:0.5})) throw new Error('unchanged early hours must stay');
+            if (!api.closeAdvances(true, {}, {holiday:1.75})) throw new Error('save should advance for holiday hours only');
+            if (!api.closeAdvances(false, {}, {holiday:1.75})) throw new Error('close should advance after entering holiday hours');
+            if (api.closeAdvances(false, {holiday:1.75}, {holiday:1.75})) throw new Error('unchanged holiday hours must stay');
             console.log('entry-focus-ok');
             """.trimIndent(),
         )
@@ -732,6 +754,41 @@ class AlarmPlannerTest {
         val output = process.inputStream.bufferedReader().readText()
         assertEquals(output, 0, process.waitFor())
         assertTrue(output.contains("entry-focus-ok"))
+    }
+
+    @Test
+    fun earlyOrHolidayHoursAlsoMoveToTheNextWorkDay() {
+        val shifts = mapOf(
+            "2026-12-16" to "off",
+            "2026-12-18" to "day",
+        )
+        val leave = setOf("2026-12-17")
+        assertEquals("2026-12-18", AlarmPlanner.nextWorkDay("2026-12-16", shifts, leave))
+        assertTrue(AlarmPlanner.closeAdvances(force = true, after = AlarmPlanner.DayHours(early = 0.5)))
+        assertTrue(AlarmPlanner.closeAdvances(force = false, after = AlarmPlanner.DayHours(early = 0.5)))
+        assertFalse(
+            AlarmPlanner.closeAdvances(
+                force = false,
+                before = AlarmPlanner.DayHours(early = 0.5),
+                after = AlarmPlanner.DayHours(early = 0.5),
+            ),
+        )
+        assertTrue(AlarmPlanner.closeAdvances(force = true, after = AlarmPlanner.DayHours(holiday = 1.75)))
+        assertTrue(AlarmPlanner.closeAdvances(force = false, after = AlarmPlanner.DayHours(holiday = 1.75)))
+        assertFalse(
+            AlarmPlanner.closeAdvances(
+                force = false,
+                before = AlarmPlanner.DayHours(holiday = 1.75),
+                after = AlarmPlanner.DayHours(holiday = 1.75),
+            ),
+        )
+        assertTrue(
+            AlarmPlanner.closeAdvances(
+                force = false,
+                before = AlarmPlanner.DayHours(over = 2.0),
+                after = AlarmPlanner.DayHours(over = 2.0, early = 0.25),
+            ),
+        )
     }
 
     @Test

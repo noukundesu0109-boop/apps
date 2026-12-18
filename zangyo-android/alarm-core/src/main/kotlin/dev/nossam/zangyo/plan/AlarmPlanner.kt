@@ -222,15 +222,29 @@ object AlarmPlanner {
         return remembered
     }
 
+    /** 早出・残業・休日の時間。入っていない欄は null。 */
+    data class DayHours(
+        val early: Double? = null,
+        val over: Double? = null,
+        val holiday: Double? = null,
+    )
+
     /**
      * Whether closing the day sheet should move to the next work day.
-     * [force] is the save button: any entered overtime advances.
-     * Otherwise only a newly entered or changed overtime advances.
+     * [force] is the save button: any entered 早出, 残業, or 休日 advances.
+     * Otherwise one of those three must have been entered or changed, and one must still hold a number.
      */
-    fun closeAdvances(force: Boolean, before: Double?, after: Double?): Boolean {
-        if (after == null || !after.isFinite()) return false
+    fun closeAdvances(force: Boolean, before: DayHours = DayHours(), after: DayHours = DayHours()): Boolean {
+        fun finite(value: Double?) = value != null && value.isFinite()
+        val now = listOf(after.early, after.over, after.holiday)
+        if (now.none(::finite)) return false
         if (force) return true
-        return before == null || !before.isFinite() || before != after
+        val was = listOf(before.early, before.over, before.holiday)
+        return now.indices.any { index ->
+            val left = was[index]
+            val right = now[index]
+            finite(left) != finite(right) || (finite(right) && left != right)
+        }
     }
 
     /**
