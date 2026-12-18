@@ -214,12 +214,23 @@ object AlarmPlanner {
     fun skipActionLabel(time: String): String = "次の${displayTime(time)}を鳴らさない"
 
     /**
-     * The day kept for entering 終了 (残業). A missing or future day falls back to [today].
-     * ISO dates compare in calendar order.
+     * The day kept for entering 終了 (残業). A missing day falls back to [today].
+     * A remembered day stays, including the next work day after today's overtime.
      */
     fun entryFocus(remembered: String?, today: String): String {
-        if (remembered == null || !isIsoDate(remembered) || remembered > today) return today
+        if (remembered == null || !isIsoDate(remembered)) return today
         return remembered
+    }
+
+    /**
+     * Whether closing the day sheet should move to the next work day.
+     * [force] is the save button: any entered overtime advances.
+     * Otherwise only a newly entered or changed overtime advances.
+     */
+    fun closeAdvances(force: Boolean, before: Double?, after: Double?): Boolean {
+        if (after == null || !after.isFinite()) return false
+        if (force) return true
+        return before == null || !before.isFinite() || before != after
     }
 
     /**

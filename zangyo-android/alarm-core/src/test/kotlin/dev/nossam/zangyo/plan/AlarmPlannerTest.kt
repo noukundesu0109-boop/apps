@@ -1,9 +1,11 @@
 package dev.nossam.zangyo.plan
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -644,13 +646,92 @@ class AlarmPlannerTest {
     }
 
     @Test
-    fun rememberedEndDayStaysUntilItIsSavedAndAFutureDayFallsBackToToday() {
+    fun rememberedEndDayStaysIncludingTheNextWorkDayAfterToday() {
         assertEquals("2026-12-10", AlarmPlanner.entryFocus(null, "2026-12-10"))
         assertEquals("2026-12-10", AlarmPlanner.entryFocus("", "2026-12-10"))
         assertEquals("2026-12-10", AlarmPlanner.entryFocus("not-a-day", "2026-12-10"))
         assertEquals("2026-12-09", AlarmPlanner.entryFocus("2026-12-09", "2026-12-10"))
         assertEquals("2026-12-10", AlarmPlanner.entryFocus("2026-12-10", "2026-12-10"))
-        assertEquals("2026-12-10", AlarmPlanner.entryFocus("2026-12-11", "2026-12-10"))
+        assertEquals("2026-12-21", AlarmPlanner.entryFocus("2026-12-21", "2026-12-18"))
+        assertEquals("2027-01-06", AlarmPlanner.entryFocus("2027-01-06", "2026-12-25"))
+    }
+
+    @Test
+    fun savingTodayKeepsTheNextWorkDayAcrossAReloadIncludingTheNextMonth() {
+        val friday = mapOf(
+            "2026-12-18" to "day",
+            "2026-12-19" to "off",
+            "2026-12-21" to "day",
+        )
+        val yearEnd = mapOf(
+            "2026-12-25" to "night",
+            "2026-12-26" to "off",
+            "2026-12-31" to "off",
+            "2027-01-01" to "off",
+            "2027-01-06" to "day",
+        )
+        val leave = setOf("2026-12-20", "2027-01-02", "2027-01-05")
+        val monday = AlarmPlanner.nextWorkDay("2026-12-18", friday, leave)
+        val january = AlarmPlanner.nextWorkDay("2026-12-25", yearEnd, leave)
+        assertEquals("2026-12-21", monday)
+        assertEquals("2027-01-06", january)
+        assertEquals(monday, AlarmPlanner.entryFocus(monday, "2026-12-18"))
+        assertEquals(january, AlarmPlanner.entryFocus(january, "2026-12-25"))
+        assertEquals(january, AlarmPlanner.entryFocus(january, "2026-12-31"))
+    }
+
+    @Test
+    fun closingAfterAnOvertimeEditAdvancesButAnUnchangedDayDoesNot() {
+        assertTrue(AlarmPlanner.closeAdvances(force = true, before = 1.5, after = 1.5))
+        assertTrue(AlarmPlanner.closeAdvances(force = false, before = null, after = 2.0))
+        assertTrue(AlarmPlanner.closeAdvances(force = false, before = 1.0, after = 1.5))
+        assertFalse(AlarmPlanner.closeAdvances(force = false, before = 2.0, after = 2.0))
+        assertFalse(AlarmPlanner.closeAdvances(force = true, before = 2.0, after = null))
+        assertFalse(AlarmPlanner.closeAdvances(force = false, before = 2.0, after = null))
+        val html = File(repoRoot(), "zangyo-app/index.html").readText()
+        assertTrue(html.contains("entryFocus=(remembered,today)=>ct.test(remembered||``)?remembered:today"))
+        assertTrue(!html.contains("remembered<=today?remembered:today"))
+        assertTrue(html.contains("onClick:()=>finishDay(!0),children:(0,A.jsxs)(`div`,{role:`dialog`"))
+        assertTrue(html.contains("onClick:()=>finishDay(!0),children:(0,A.jsx)(Ae,{size:20})"))
+        assertTrue(html.contains("onClick:()=>finishDay(!1)"))
+        assertTrue(html.contains("sheetOver.current=(n.days[e]||{}).over"))
+        assertTrue(html.contains("(0,l.useState)(Xe(focus0))"))
+        assertTrue(html.contains("Number(focus0.slice(0,4))"))
+        val script = File.createTempFile("entry-focus", ".js")
+        script.writeText(
+            """
+            const fs = require('fs');
+            const html = fs.readFileSync(process.argv[2], 'utf8');
+            const start = html.indexOf('st=(e,t)=>');
+            const end = html.indexOf(',lt={early:', start);
+            if (start < 0 || end < 0) throw new Error('helpers missing');
+            const Ye = e => String(e).padStart(2, '0');
+            const fn = new Function('Ye', 'var ' + html.slice(start, end) + '; return {entryFocus, nextWorkDay, closeAdvances};');
+            const api = fn(Ye);
+            const friday = {'2026-12-18':'day','2026-12-19':'off','2026-12-21':'day'};
+            const yearEnd = {'2026-12-25':'night','2026-12-26':'off','2026-12-31':'off','2027-01-01':'off','2027-01-06':'day'};
+            const leave = ['2026-12-20','2027-01-02','2027-01-05'];
+            const monday = api.nextWorkDay('2026-12-18', friday, leave);
+            const january = api.nextWorkDay('2026-12-25', yearEnd, leave);
+            if (monday !== '2026-12-21') throw new Error('monday ' + monday);
+            if (january !== '2027-01-06') throw new Error('january ' + january);
+            if (api.entryFocus(monday, '2026-12-18') !== monday) throw new Error('reload friday');
+            if (api.entryFocus(january, '2026-12-25') !== january) throw new Error('reload year');
+            if (api.entryFocus(null, '2026-12-18') !== '2026-12-18') throw new Error('blank');
+            if (!api.closeAdvances(false, null, 1.5)) throw new Error('new overtime should advance on close');
+            if (!api.closeAdvances(false, 1, 2)) throw new Error('changed overtime should advance on close');
+            if (api.closeAdvances(false, 2, 2)) throw new Error('unchanged day must stay');
+            if (!api.closeAdvances(true, 2, 2)) throw new Error('save still advances when overtime is present');
+            if (api.closeAdvances(true, 2, null)) throw new Error('empty overtime must not advance');
+            console.log('entry-focus-ok');
+            """.trimIndent(),
+        )
+        val process = ProcessBuilder("node", script.absolutePath, File(repoRoot(), "zangyo-app/index.html").absolutePath)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        assertEquals(output, 0, process.waitFor())
+        assertTrue(output.contains("entry-focus-ok"))
     }
 
     @Test
@@ -667,6 +748,15 @@ class AlarmPlannerTest {
         assertEquals("2026-02-02", AlarmPlanner.nextWorkDay("2026-01-31", shifts, leave))
         assertNull(AlarmPlanner.nextWorkDay("2026-12-13", shifts, leave, limit = 3))
         assertNull(AlarmPlanner.nextWorkDay("bad", shifts, leave))
+    }
+
+    private fun repoRoot(): File {
+        var dir = File("").absoluteFile
+        repeat(8) {
+            if (File(dir, "zangyo-app/index.html").isFile) return dir
+            dir = dir.parentFile ?: return dir
+        }
+        return dir
     }
 
     private fun noon(iso: String): ZonedDateTime {
