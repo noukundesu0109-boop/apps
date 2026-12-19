@@ -15,8 +15,8 @@ android {
         applicationId = "com.nossam.smahobutton"
         minSdk = 28
         targetSdk = 36
-        versionCode = 26
-        versionName = "2.15"
+        versionCode = 27
+        versionName = "2.16"
     }
 
     signingConfigs {

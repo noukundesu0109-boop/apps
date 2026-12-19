@@ -422,7 +422,7 @@ private fun ActionSheet(
                         }
                         if (choice.type == TYPE_HIDE_SCREEN) {
                             Text(
-                                "ロック解除のまま画面を真っ黒にする・タップで戻る",
+                                "ロック解除のまま画面を真っ黒にする・長押しで戻る",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyMedium,
                             )

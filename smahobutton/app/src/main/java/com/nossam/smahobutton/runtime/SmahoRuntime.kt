@@ -359,7 +359,7 @@ object SmahoRuntime {
 
     /** Covers the screen in black, or removes that cover if it is already showing. */
     fun toggleScreenBlank() {
-        if (ScreenBlanker.showing) {
+        if (ScreenBlanker.covering) {
             ScreenBlanker.hide()
             refreshButtons()
             return
