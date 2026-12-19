@@ -55,6 +55,7 @@ import com.nossam.smahobutton.logic.SettingsSpec
 import com.nossam.smahobutton.logic.TALK_LOG_TAG
 import com.nossam.smahobutton.logic.shouldAskForMic
 import com.nossam.smahobutton.overlay.RegionCapture
+import com.nossam.smahobutton.overlay.ScreenBlanker
 import com.nossam.smahobutton.overlay.ShutterAim
 import com.nossam.smahobutton.overlay.BubbleToast
 import com.nossam.smahobutton.overlay.FloatingOverlay
@@ -356,9 +357,31 @@ object SmahoRuntime {
         if (settings != null) refreshButtons(settings)
     }
 
+    /** Covers the screen in black, or removes that cover if it is already showing. */
+    fun toggleScreenBlank() {
+        if (ScreenBlanker.showing) {
+            ScreenBlanker.hide()
+            refreshButtons()
+            return
+        }
+        val service = accessibility
+        val shown = if (service != null) {
+            ScreenBlanker.show(service, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+        } else if (::app.isInitialized && Settings.canDrawOverlays(app)) {
+            ScreenBlanker.show(app, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        } else {
+            false
+        }
+        if (!shown) {
+            toast("画面を隠せませんでした")
+            return
+        }
+        refreshButtons()
+    }
+
     fun refreshButtons(settings: SettingsSpec) {
         if (!::app.isInitialized) return
-        if (!settings.enabled || holdHidden) {
+        if (!settings.enabled || holdHidden || ScreenBlanker.showing) {
             a11yOverlay?.hide()
             serviceOverlay?.hide()
             return

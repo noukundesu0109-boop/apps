@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import com.nossam.smahobutton.MainActivity
 import com.nossam.smahobutton.R
 import com.nossam.smahobutton.overlay.FloatingOverlay
+import com.nossam.smahobutton.overlay.ScreenBlanker
 import com.nossam.smahobutton.runtime.SmahoRuntime
 
 class OverlayService : Service() {
@@ -29,6 +30,7 @@ class OverlayService : Service() {
     private val configCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
             overlay?.relayout()
+            ScreenBlanker.relayout()
         }
 
         @Suppress("DEPRECATION")
@@ -69,6 +71,7 @@ class OverlayService : Service() {
         if (SmahoRuntime.serviceOverlay === overlay) SmahoRuntime.serviceOverlay = null
         overlay?.hide()
         overlay = null
+        ScreenBlanker.hideIfOwnedBy(this)
         super.onDestroy()
     }
 

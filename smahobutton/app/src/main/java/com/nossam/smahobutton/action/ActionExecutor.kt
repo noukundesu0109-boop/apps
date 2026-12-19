@@ -25,6 +25,7 @@ import com.nossam.smahobutton.logic.TYPE_REMEMBER_VOLUME
 import com.nossam.smahobutton.logic.TYPE_RINGER
 import com.nossam.smahobutton.logic.TYPE_SCREENSHOT
 import com.nossam.smahobutton.logic.TYPE_SHUTTER
+import com.nossam.smahobutton.logic.TYPE_HIDE_SCREEN
 import com.nossam.smahobutton.logic.TYPE_TASK_VOICE
 import com.nossam.smahobutton.logic.TYPE_TORCH
 import com.nossam.smahobutton.logic.taskVoiceIntent
@@ -64,6 +65,7 @@ class ActionExecutor(private val app: SmahoApp) {
             TYPE_REMEMBER_VOLUME -> remember()
             TYPE_SHUTTER -> SmahoRuntime.cameraShutter()
             TYPE_TASK_VOICE -> openTaskVoice()
+            TYPE_HIDE_SCREEN -> SmahoRuntime.toggleScreenBlank()
         }
     }
 

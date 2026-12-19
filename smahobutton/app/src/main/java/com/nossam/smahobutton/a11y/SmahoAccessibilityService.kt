@@ -28,6 +28,7 @@ import com.nossam.smahobutton.logic.pickForegroundPackage
 import com.nossam.smahobutton.logic.shutterFractions
 import com.nossam.smahobutton.logic.shutterScore
 import com.nossam.smahobutton.overlay.FloatingOverlay
+import com.nossam.smahobutton.overlay.ScreenBlanker
 import com.nossam.smahobutton.runtime.SmahoRuntime
 
 class SmahoAccessibilityService : AccessibilityService() {
@@ -37,6 +38,7 @@ class SmahoAccessibilityService : AccessibilityService() {
     private val configCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
             overlay?.relayout()
+            ScreenBlanker.relayout()
         }
 
         @Suppress("DEPRECATION")
@@ -45,6 +47,7 @@ class SmahoAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        ScreenBlanker.hide()
         widenEvents()
         tornDown = false
         SmahoRuntime.accessibility = this
@@ -423,6 +426,7 @@ class SmahoAccessibilityService : AccessibilityService() {
         if (SmahoRuntime.a11yOverlay === overlay) SmahoRuntime.a11yOverlay = null
         overlay?.hide()
         overlay = null
+        ScreenBlanker.hide()
         SmahoRuntime.refreshButtons()
     }
 }

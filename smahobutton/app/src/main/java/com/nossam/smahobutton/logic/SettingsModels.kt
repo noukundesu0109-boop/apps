@@ -130,6 +130,7 @@ const val TYPE_SHUTTER = "shutter"
 const val TYPE_TASK_VOICE = "task_voice"
 const val TYPE_REGION = "region"
 const val TYPE_TALK = "talk"
+const val TYPE_HIDE_SCREEN = "hide_screen"
 
 val ACTION_CHOICES = listOf(
     ActionChoice(TYPE_NONE, "なし"),
@@ -151,6 +152,7 @@ val ACTION_CHOICES = listOf(
     ActionChoice(TYPE_TASK_VOICE, "タスクに声で予定を入れる"),
     ActionChoice(TYPE_REGION, "囲ってスクショ・コピー"),
     ActionChoice(TYPE_TALK, "話す（ききとり）"),
+    ActionChoice(TYPE_HIDE_SCREEN, "画面を隠す"),
 )
 
 const val GESTURE_TAP = "tap"
@@ -224,6 +226,7 @@ fun actionShort(action: ActionSpec): String = when (action.type) {
     TYPE_TASK_VOICE -> "声で予定"
     TYPE_REGION -> "囲む"
     TYPE_TALK -> "話す"
+    TYPE_HIDE_SCREEN -> "隠す"
     else -> "なし"
 }
 

@@ -69,6 +69,7 @@ import com.nossam.smahobutton.logic.PALETTE
 import com.nossam.smahobutton.logic.SHAPE_CHOICES
 import com.nossam.smahobutton.logic.SettingsSpec
 import com.nossam.smahobutton.logic.TYPE_OPEN_APP
+import com.nossam.smahobutton.logic.TYPE_HIDE_SCREEN
 import com.nossam.smahobutton.logic.TYPE_TALK
 import com.nossam.smahobutton.logic.TYPE_TASK_VOICE
 import com.nossam.smahobutton.logic.actionTitle
@@ -415,6 +416,13 @@ private fun ActionSheet(
                         if (choice.type == TYPE_TALK) {
                             Text(
                                 "押したまま話す動きです。タップや長押しに入れると使いやすいです。",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        if (choice.type == TYPE_HIDE_SCREEN) {
+                            Text(
+                                "ロック解除のまま画面を真っ黒にする・タップで戻る",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyMedium,
                             )

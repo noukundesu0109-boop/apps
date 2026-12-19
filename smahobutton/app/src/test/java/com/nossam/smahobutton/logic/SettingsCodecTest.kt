@@ -204,6 +204,31 @@ class SettingsCodecTest {
     }
 
     @Test
+    fun hideScreenActionSurvivesBackup() {
+        val spec = SettingsSpec(
+            buttons = listOf(
+                ButtonSpec(
+                    tap = ActionSpec(TYPE_HIDE_SCREEN),
+                    doubleTap = ActionSpec(TYPE_HIDE_SCREEN),
+                    longPress = ActionSpec(TYPE_HIDE_SCREEN),
+                    menu = listOf(ActionSpec(TYPE_HIDE_SCREEN)),
+                ),
+            ),
+        )
+        val restored = SettingsJson.decode(SettingsJson.encode(spec))
+        val button = restored.buttons.single()
+        assertEquals(TYPE_HIDE_SCREEN, button.tap.type)
+        assertEquals(TYPE_HIDE_SCREEN, button.doubleTap.type)
+        assertEquals(TYPE_HIDE_SCREEN, button.longPress.type)
+        assertEquals(TYPE_HIDE_SCREEN, button.menu.single().type)
+        assertEquals("画面を隠す", actionTitle(button.tap))
+        assertEquals("隠す", actionShort(button.tap))
+        val backup = readBackup(encodeBackup(spec))
+        assertTrue(backup is BackupRead.Ok)
+        assertEquals(TYPE_HIDE_SCREEN, (backup as BackupRead.Ok).settings.buttons.single().tap.type)
+    }
+
+    @Test
     fun menuIsCappedAtSix() {
         val menu = List(8) { ActionSpec(TYPE_HOME) }
         val spec = normalize(SettingsSpec(buttons = listOf(ButtonSpec(menu = menu))))
