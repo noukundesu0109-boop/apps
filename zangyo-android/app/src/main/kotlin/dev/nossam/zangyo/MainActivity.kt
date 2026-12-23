@@ -245,6 +245,11 @@ class MainActivity : AppCompatActivity(), ZangyoJsBridge.Ui {
         )
     }
 
+    override fun onPause() {
+        AlarmPreview.stop(this)
+        super.onPause()
+    }
+
     override fun onDestroy() {
         if (UiBridge.scheduleSink === scheduleSink) UiBridge.scheduleSink = null
         if (UiBridge.permissionSink === permissionSink) UiBridge.permissionSink = null

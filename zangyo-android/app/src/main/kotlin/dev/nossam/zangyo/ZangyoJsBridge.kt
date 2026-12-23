@@ -100,6 +100,14 @@ class ZangyoJsBridge(
     }
 
     @JavascriptInterface
+    fun stopPreview() {
+        main.post { AlarmPreview.stop(appContext) }
+    }
+
+    @JavascriptInterface
+    fun isPreviewing(): String = if (AlarmPreview.isPlaying()) "true" else "false"
+
+    @JavascriptInterface
     fun getRingLog(): String = RingLogStore.json(appContext)
 
     @JavascriptInterface

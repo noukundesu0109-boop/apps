@@ -6,12 +6,15 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Handler
 import android.os.Looper
+import dev.nossam.zangyo.plan.PreviewPlan
 
-/** A short sample at the chosen alarm level. It does not start while a real alarm is ringing. */
+/** A ten-second looping sample at the chosen alarm level. It does not start while a real alarm is ringing. */
 internal object AlarmPreview {
     private const val OWNER = "preview"
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
+
+    fun isPlaying(): Boolean = player != null
 
     fun play(context: Context, percent: Int) {
         val app = context.applicationContext
@@ -25,7 +28,7 @@ internal object AlarmPreview {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         created.setAudioAttributes(attributes)
-        created.isLooping = false
+        created.isLooping = PreviewPlan.LOOPING
         try {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -37,7 +40,7 @@ internal object AlarmPreview {
             AlarmLevels.end(app, OWNER)
             return
         }
-        main.postDelayed({ stop(app) }, 2_000L)
+        main.postDelayed({ stop(app) }, PreviewPlan.DURATION_MS)
     }
 
     fun stop(context: Context) {

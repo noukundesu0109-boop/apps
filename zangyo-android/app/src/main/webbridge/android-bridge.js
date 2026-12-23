@@ -171,6 +171,7 @@
   }
 
   function openReact(id) {
+    stopPreview();
     panel.classList.remove("open");
     var button = document.querySelector('#root button[data-tab="' + id + '"]');
     if (button) button.click();
@@ -490,12 +491,34 @@
     window.__zangyoApplyBackup = wrapped;
   }
 
+  var previewTimer = 0;
+
+  function previewing() {
+    try {
+      if (window.ZangyoNative && ZangyoNative.isPreviewing) return ZangyoNative.isPreviewing() === "true";
+    } catch (e) {}
+    return false;
+  }
+
+  function setPreviewButton(on) {
+    var button = panel.querySelector('[data-act="preview-alarm"]');
+    if (button) button.textContent = on ? "止める" : "試しに鳴らす";
+  }
+
+  function stopPreview() {
+    clearTimeout(previewTimer);
+    try {
+      if (window.ZangyoNative && ZangyoNative.stopPreview) ZangyoNative.stopPreview();
+    } catch (e) {}
+    setPreviewButton(false);
+  }
+
   function soundCard() {
     var sound = soundOf(stateNow());
     return '<section class="za-card"><h2>音量</h2>' +
       '<p class="za-muted">勤務のアラームもリマインドも、この大きさで鳴ります。スマホのアラーム音量とは別に覚えておきます。</p>' +
       '<label class="za-vol">音量 <input type="range" min="50" max="100" step="1" data-act="alarm-volume" value="' + sound.volume + '" aria-label="音量"><b data-vol-label>' + sound.volume + '%</b></label>' +
-      '<div class="za-actions"><button type="button" class="za-btn" data-act="preview-alarm">試しに鳴らす</button></div>' +
+      '<div class="za-actions"><button type="button" class="za-btn" data-act="preview-alarm">' + (previewing() ? "止める" : "試しに鳴らす") + "</button></div>" +
       '<label class="za-notice"><input type="checkbox" data-act="alarm-ramp"' + (sound.ramp ? " checked" : "") + ">だんだん大きく</label>" +
       '<label class="za-field">大きくなるまでの時間<select class="za-input" data-act="alarm-ramp-sec" aria-label="大きくなるまでの時間">' +
       '<option value="30"' + (sound.sec === 30 ? " selected" : "") + ">30秒</option>" +
@@ -569,8 +592,15 @@
     if (!target) return;
     var act = target.dataset.act;
     if (act === "preview-alarm") {
+      if (previewing()) {
+        stopPreview();
+        return;
+      }
       var sound = soundOf(stateNow());
       if (window.ZangyoNative && ZangyoNative.previewAlarm) ZangyoNative.previewAlarm(String(sound.volume));
+      setPreviewButton(true);
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(function () { setPreviewButton(false); }, 10000);
       return;
     }
     if (act === "perm") {
