@@ -36,6 +36,7 @@ class AlarmRingService : Service() {
     private var rampMs = 0L
     private var deviceAtStart: Int? = null
     private var logOpen = false
+    private var ringId: String = ""
     private val rampTick = object : Runnable {
         override fun run() {
             val elapsed = SystemClock.elapsedRealtime() - rampStart
@@ -54,7 +55,9 @@ class AlarmRingService : Service() {
         when (intent?.action) {
             AlarmIntents.ACTION_DISMISS -> {
                 closeLog(dev.nossam.zangyo.plan.RingLog.STOP)
+                val stoppedId = ringId
                 stopRinging()
+                AlarmScheduler.cancelBackup(this, stoppedId)
                 AlarmScheduler.cancelAllSnoozes(this)
                 return START_NOT_STICKY
             }
@@ -62,12 +65,15 @@ class AlarmRingService : Service() {
                 val snoozeTitle = intent.getStringExtra(AlarmIntents.EXTRA_TITLE) ?: title
                 val snoozeDetail = intent.getStringExtra(AlarmIntents.EXTRA_DETAIL) ?: detail
                 closeLog(dev.nossam.zangyo.plan.RingLog.SNOOZE)
+                val stoppedId = ringId
                 stopRinging()
+                AlarmScheduler.cancelBackup(this, stoppedId)
                 AlarmScheduler.snooze(this, snoozeTitle, snoozeDetail)
                 return START_NOT_STICKY
             }
         }
         AlarmPreview.stop(this)
+        ringId = intent?.getStringExtra(AlarmIntents.EXTRA_ID).orEmpty()
         title = intent?.getStringExtra(AlarmIntents.EXTRA_TITLE)?.ifBlank { null } ?: "アラーム"
         detail = intent?.getStringExtra(AlarmIntents.EXTRA_DETAIL).orEmpty()
         ensureAlarmChannel(this)

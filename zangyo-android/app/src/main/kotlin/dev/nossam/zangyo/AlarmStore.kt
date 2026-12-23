@@ -97,6 +97,48 @@ internal class AlarmStore(context: Context) {
         write(file("skipped-alarms.json"), JSONObject().put("ids", array).toString())
     }
 
+    fun readBackups(): List<dev.nossam.zangyo.plan.BackupPlan.Backup> {
+        val text = read(file("alarm-backups.json")) ?: return emptyList()
+        return try {
+            val array = JSONObject(text).optJSONArray("items") ?: return emptyList()
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val id = item.optString("originalId")
+                    val originalAt = item.optLong("originalAt", 0L)
+                    val backupAt = item.optLong("backupAt", 0L)
+                    if (id.isBlank() || originalAt <= 0L || backupAt <= 0L) continue
+                    add(
+                        dev.nossam.zangyo.plan.BackupPlan.Backup(
+                            originalId = id,
+                            originalAt = originalAt,
+                            backupAt = backupAt,
+                            title = item.optString("title").ifBlank { "アラーム" },
+                            detail = item.optString("detail"),
+                        ),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun writeBackups(items: List<dev.nossam.zangyo.plan.BackupPlan.Backup>) {
+        val array = JSONArray()
+        for (item in items) {
+            array.put(
+                JSONObject()
+                    .put("originalId", item.originalId)
+                    .put("originalAt", item.originalAt)
+                    .put("backupAt", item.backupAt)
+                    .put("title", item.title)
+                    .put("detail", item.detail),
+            )
+        }
+        write(file("alarm-backups.json"), JSONObject().put("items", array).toString())
+    }
+
     fun readRingLog(): String? = read(file("ring-log.json"))
 
     fun writeRingLog(json: String) = write(file("ring-log.json"), json)

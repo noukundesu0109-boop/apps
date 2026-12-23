@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import dev.nossam.zangyo.plan.AlarmPlanner
+import dev.nossam.zangyo.plan.BackupPlan
 import dev.nossam.zangyo.plan.PlannedAlarm
 import dev.nossam.zangyo.plan.SnoozePlan
 import dev.nossam.zangyo.plan.SnoozeRecord
@@ -150,6 +151,19 @@ internal object AlarmScheduler {
         UiBridge.publishSchedule(schedule)
     }
 
+    /** Drop the backup for one alarm after the user stops it or asks for 5 minutes. */
+    fun cancelBackup(context: Context, originalId: String) {
+        if (originalId.isBlank() || originalId.length > 400) return
+        val app = context.applicationContext
+        val schedule = synchronized(lock) {
+            val store = AlarmStore(app)
+            val key = if (originalId.startsWith("b|")) originalId.removePrefix("b|") else originalId
+            store.writeBackups(store.readBackups().filter { it.originalId != key })
+            rebuild(app)
+        }
+        UiBridge.publishSchedule(schedule)
+    }
+
     fun reschedule(context: Context) {
         val app = context.applicationContext
         val schedule = synchronized(lock) { rebuild(app) }
@@ -205,15 +219,36 @@ internal object AlarmScheduler {
         }
         planned.sortWith(compareBy({ it.triggerAtMillis }, { it.id }))
 
+        val nowMillis = System.currentTimeMillis()
+        val scheduledIds = planned.map { it.id }.toSet()
+        val fresh = planned.mapNotNull { alarm ->
+            BackupPlan.forAlarm(alarm.id, alarm.triggerAtMillis, alarm.title, alarm.detail, alarm.source)
+        }
+        val kept = BackupPlan.keepFired(store.readBackups(), scheduledIds, nowMillis)
+        val backups = (fresh + kept).distinctBy { it.originalId }.filter { it.backupAt > nowMillis }
+        store.writeBackups(backups)
+
         val manager = context.getSystemService(AlarmManager::class.java)
         val previous = store.readCodes()
         if (manager != null) cancelAll(context, manager, previous)
-        val ids = planned.map { it.id } + "maintenance"
+        val ids = planned.map { it.id } + backups.map { BackupPlan.backupId(it.originalId) } + "maintenance"
         val codes = assignCodes(ids, previous)
         val exact = manager != null && canExact(context)
         if (manager != null) {
             planned.forEachIndexed { index, alarm ->
                 scheduleFire(context, manager, codes.getValue(alarm.id), alarm, exact, clock = index == 0)
+            }
+            for (backup in backups) {
+                val alarm = PlannedAlarm(
+                    id = BackupPlan.backupId(backup.originalId),
+                    triggerAtMillis = backup.backupAt,
+                    date = "",
+                    time = "",
+                    title = backup.title,
+                    detail = backup.detail,
+                    source = BackupPlan.SOURCE,
+                )
+                scheduleFire(context, manager, codes.getValue(alarm.id), alarm, exact, clock = false)
             }
             scheduleMaintenance(context, manager, codes.getValue("maintenance"), maintenanceAt(now), exact)
         }

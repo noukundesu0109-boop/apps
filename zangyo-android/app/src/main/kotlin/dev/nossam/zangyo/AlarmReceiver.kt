@@ -14,6 +14,7 @@ internal class AlarmReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(AlarmIntents.EXTRA_TITLE)
         val detail = intent.getStringExtra(AlarmIntents.EXTRA_DETAIL)
         val source = intent.getStringExtra(AlarmIntents.EXTRA_SOURCE)
+        val alarmId = intent.getStringExtra(AlarmIntents.EXTRA_ID)
         Thread {
             try {
                 when (action) {
@@ -27,21 +28,28 @@ internal class AlarmReceiver : BroadcastReceiver() {
                     }
                     else -> {
                         if (action == AlarmIntents.ACTION_FIRE) {
-                            AlarmLevels.restoreIfIdle(app)
-                            AlarmRingService.markRinging()
-                            val service = Intent(app, AlarmRingService::class.java)
-                                .setAction(AlarmIntents.ACTION_FIRE)
-                                .apply {
-                                    putExtra(AlarmIntents.EXTRA_TITLE, title)
-                                    putExtra(AlarmIntents.EXTRA_DETAIL, detail)
-                                    putExtra(AlarmIntents.EXTRA_SOURCE, source)
+                            val backupWhileRinging = dev.nossam.zangyo.plan.BackupPlan.ignoreWhileRinging(
+                                source.orEmpty(),
+                                AlarmRingService.isRinging(),
+                            )
+                            if (!backupWhileRinging) {
+                                AlarmLevels.restoreIfIdle(app)
+                                AlarmRingService.markRinging()
+                                val service = Intent(app, AlarmRingService::class.java)
+                                    .setAction(AlarmIntents.ACTION_FIRE)
+                                    .apply {
+                                        putExtra(AlarmIntents.EXTRA_ID, alarmId)
+                                        putExtra(AlarmIntents.EXTRA_TITLE, title)
+                                        putExtra(AlarmIntents.EXTRA_DETAIL, detail)
+                                        putExtra(AlarmIntents.EXTRA_SOURCE, source)
+                                    }
+                                try {
+                                    ContextCompat.startForegroundService(app, service)
+                                } catch (error: Exception) {
+                                    Log.e(TAG, "could not start the ringing service", error)
+                                    AlarmRingService.clearRinging()
+                                    AlarmFallbackNotice.show(app, title, detail)
                                 }
-                            try {
-                                ContextCompat.startForegroundService(app, service)
-                            } catch (error: Exception) {
-                                Log.e(TAG, "could not start the ringing service", error)
-                                AlarmRingService.clearRinging()
-                                AlarmFallbackNotice.show(app, title, detail)
                             }
                         }
                         try {
