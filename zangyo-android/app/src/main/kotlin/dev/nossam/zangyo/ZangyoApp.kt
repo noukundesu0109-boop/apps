@@ -10,6 +10,8 @@ class ZangyoApp : Application() {
         super.onCreate()
         ensureAlarmChannel(this)
         NextAlarmNotice.ensureChannel(this)
+        AlarmLevels.restoreIfIdle(this)
+        RingLogStore.closeLost(this)
     }
 }
 

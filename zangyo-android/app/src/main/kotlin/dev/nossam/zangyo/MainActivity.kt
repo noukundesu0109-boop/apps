@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity(), ZangyoJsBridge.Ui {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AlarmLevels.restoreIfIdle(this)
+        RingLogStore.closeLost(this)
         prepareEdgeToEdge()
         webView = WebView(this)
         setContentView(webView)
@@ -255,7 +257,7 @@ class MainActivity : AppCompatActivity(), ZangyoJsBridge.Ui {
         val safe = name.replace(Regex("""[^0-9A-Za-z._\-]"""), "_").take(80).ifBlank { "zangyo-backup.json" }
         val dir = File(cacheDir, "backup").apply { mkdirs() }
         val file = File(dir, safe)
-        file.writeText(content)
+        file.writeText(RingLogStore.withBackup(this, content))
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "application/json"
@@ -288,7 +290,7 @@ class MainActivity : AppCompatActivity(), ZangyoJsBridge.Ui {
             }
             if (!driveBusy.compareAndSet(false, true)) return
             driveName = name
-            driveContent = content
+            driveContent = RingLogStore.withBackup(this, content)
             startDriveAuth()
         } catch (error: Throwable) {
             android.util.Log.e(DRIVE_TAG, "drive save crashed", error)

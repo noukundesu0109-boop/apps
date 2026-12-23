@@ -17,7 +17,7 @@ internal object AlarmPreview {
         val app = context.applicationContext
         if (AlarmRingService.isRinging()) return
         stop(app)
-        AlarmLevels.begin(app, OWNER, percent.coerceIn(0, 100))
+        AlarmLevels.begin(app, OWNER, dev.nossam.zangyo.plan.AlarmSound.floorPercent(percent))
         val created = MediaPlayer()
         player = created
         val attributes = AudioAttributes.Builder()

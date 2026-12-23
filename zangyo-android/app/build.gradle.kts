@@ -13,8 +13,8 @@ android {
         applicationId = "dev.nossam.zangyo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.1.11"
+        versionCode = 23
+        versionName = "1.1.12"
     }
 
     // 入れ直し後の上書き用。マシンの ~/.android/debug.keystore は使わない。
@@ -165,8 +165,8 @@ fun patchIndex(html: String): String {
     )
     text = replaceOne(
         text,
-        """mt=e=>{let t=pt(e);return{...t,early:ft(t.early).filter(e=>t.shifts[e]===`day`),alarms:dt(t.alarms)}}""",
-        """mt=e=>{let t=pt(e),da={};if(t.dayAlarms&&typeof t.dayAlarms==`object`&&!Array.isArray(t.dayAlarms))for(let k of Object.keys(t.dayAlarms)){if(!ct.test(k))continue;let v=t.dayAlarms[k];if(!v||typeof v!=`object`)continue;if(v.mute){da[k]={mute:!0,times:[]};continue}let times=Array.isArray(v.times)?v.times.filter(e=>e&&typeof e==`object`).map(e=>({label:String(e.label??``),time:/^\d{2}:\d{2}$/.test(e.time)?e.time:``,enabled:e.enabled===!1?!1:!0})):[] ;if(times.length)da[k]={mute:!1,times}}let ew=Array.isArray(t.earlyWeekdays)?[...new Set(t.earlyWeekdays.map(Number).filter(n=>n>=1&&n<=7))].sort((a,b)=>a-b):[],es=ft(t.earlySkip||[]);let eh={},ed={};if(t.earlyHoursWeekday&&typeof t.earlyHoursWeekday==`object`&&!Array.isArray(t.earlyHoursWeekday))for(let k of [`1`,`2`,`3`,`4`,`5`,`6`,`7`]){let n=Number(t.earlyHoursWeekday[k]);if(Number.isFinite(n)&&n>0)eh[k]=Math.min(24,Math.round(n*100)/100)}if(t.earlyHoursDay&&typeof t.earlyHoursDay==`object`&&!Array.isArray(t.earlyHoursDay))for(let k of Object.keys(t.earlyHoursDay)){if(!ct.test(k))continue;let n=Number(t.earlyHoursDay[k]);if(Number.isFinite(n)&&n>=0)ed[k]=Math.min(24,Math.round(n*100)/100)}return{...t,early:ft(t.early).filter(e=>t.shifts[e]===`day`),alarms:dt(t.alarms),dayAlarms:da,earlyWeekdays:ew,earlySkip:es,earlyHoursWeekday:eh,earlyHoursDay:ed}}""",
+        """mt=e=>{let t=pt(e);if(Number.isInteger(t.alarmVolume)&&t.alarmVolume<50)t={...t,alarmVolume:50};return{...t,early:ft(t.early).filter(e=>t.shifts[e]===`day`),alarms:dt(t.alarms)}}""",
+        """mt=e=>{let t=pt(e),da={};if(t.dayAlarms&&typeof t.dayAlarms==`object`&&!Array.isArray(t.dayAlarms))for(let k of Object.keys(t.dayAlarms)){if(!ct.test(k))continue;let v=t.dayAlarms[k];if(!v||typeof v!=`object`)continue;if(v.mute){da[k]={mute:!0,times:[]};continue}let times=Array.isArray(v.times)?v.times.filter(e=>e&&typeof e==`object`).map(e=>({label:String(e.label??``),time:/^\d{2}:\d{2}$/.test(e.time)?e.time:``,enabled:e.enabled===!1?!1:!0})):[] ;if(times.length)da[k]={mute:!1,times}}let ew=Array.isArray(t.earlyWeekdays)?[...new Set(t.earlyWeekdays.map(Number).filter(n=>n>=1&&n<=7))].sort((a,b)=>a-b):[],es=ft(t.earlySkip||[]);let eh={},ed={};if(t.earlyHoursWeekday&&typeof t.earlyHoursWeekday==`object`&&!Array.isArray(t.earlyHoursWeekday))for(let k of [`1`,`2`,`3`,`4`,`5`,`6`,`7`]){let n=Number(t.earlyHoursWeekday[k]);if(Number.isFinite(n)&&n>0)eh[k]=Math.min(24,Math.round(n*100)/100)}if(t.earlyHoursDay&&typeof t.earlyHoursDay==`object`&&!Array.isArray(t.earlyHoursDay))for(let k of Object.keys(t.earlyHoursDay)){if(!ct.test(k))continue;let n=Number(t.earlyHoursDay[k]);if(Number.isFinite(n)&&n>=0)ed[k]=Math.min(24,Math.round(n*100)/100)}return{...t,early:ft(t.early).filter(e=>t.shifts[e]===`day`),alarms:dt(t.alarms),dayAlarms:da,earlyWeekdays:ew,earlySkip:es,earlyHoursWeekday:eh,earlyHoursDay:ed,alarmVolume:Number.isInteger(t.alarmVolume)?(t.alarmVolume<50?50:t.alarmVolume):t.alarmVolume}}""",
     )
     text = replaceOne(
         text,

@@ -35,6 +35,7 @@ class AlarmRingService : Service() {
     private var rampTarget = AlarmSound.DEFAULT_PERCENT
     private var rampMs = 0L
     private var deviceAtStart: Int? = null
+    private var logOpen = false
     private val rampTick = object : Runnable {
         override fun run() {
             val elapsed = SystemClock.elapsedRealtime() - rampStart
@@ -52,6 +53,7 @@ class AlarmRingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             AlarmIntents.ACTION_DISMISS -> {
+                closeLog(dev.nossam.zangyo.plan.RingLog.STOP)
                 stopRinging()
                 AlarmScheduler.cancelAllSnoozes(this)
                 return START_NOT_STICKY
@@ -59,6 +61,7 @@ class AlarmRingService : Service() {
             AlarmIntents.ACTION_SNOOZE -> {
                 val snoozeTitle = intent.getStringExtra(AlarmIntents.EXTRA_TITLE) ?: title
                 val snoozeDetail = intent.getStringExtra(AlarmIntents.EXTRA_DETAIL) ?: detail
+                closeLog(dev.nossam.zangyo.plan.RingLog.SNOOZE)
                 stopRinging()
                 AlarmScheduler.snooze(this, snoozeTitle, snoozeDetail)
                 return START_NOT_STICKY
@@ -75,6 +78,10 @@ class AlarmRingService : Service() {
         }
         ServiceCompat.startForeground(this, AlarmIntents.NOTIFICATION_ID, buildNotification(), type)
         ringing.set(true)
+        if (!logOpen) {
+            RingLogStore.start(this, title, detail)
+            logOpen = true
+        }
         acquireWakeLock()
         startSound()
         startVibration()
@@ -83,9 +90,16 @@ class AlarmRingService : Service() {
     }
 
     override fun onDestroy() {
+        closeLog(dev.nossam.zangyo.plan.RingLog.LOST)
         releaseSound()
         ringing.set(false)
         super.onDestroy()
+    }
+
+    private fun closeLog(end: String) {
+        if (!logOpen) return
+        logOpen = false
+        RingLogStore.close(this, end)
     }
 
     private fun buildNotification(): Notification {
@@ -217,6 +231,7 @@ class AlarmRingService : Service() {
     }
 
     private fun applyVolume() {
+        AlarmLevels.restoreIfIdle(this)
         val settings = AlarmSound.parse(AlarmStore(this).readWork())
         if (deviceAtStart == null) deviceAtStart = AlarmLevels.devicePercent(this)
         rampTarget = AlarmSound.resolvedPercent(settings.volumePercent, deviceAtStart)

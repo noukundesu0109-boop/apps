@@ -27,6 +27,7 @@ internal class AlarmReceiver : BroadcastReceiver() {
                     }
                     else -> {
                         if (action == AlarmIntents.ACTION_FIRE) {
+                            AlarmLevels.restoreIfIdle(app)
                             AlarmRingService.markRinging()
                             val service = Intent(app, AlarmRingService::class.java)
                                 .setAction(AlarmIntents.ACTION_FIRE)
@@ -67,6 +68,7 @@ internal class BootReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         Thread {
             try {
+                AlarmLevels.restoreIfIdle(app)
                 AlarmScheduler.reschedule(app)
             } finally {
                 pending.finish()

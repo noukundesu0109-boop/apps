@@ -85,13 +85,26 @@ class ZangyoJsBridge(
 
     /** Current phone alarm level, as a percent of its maximum. 80 when it cannot be read. */
     @JavascriptInterface
-    fun getAlarmVolume(): String = (AlarmLevels.devicePercent(appContext) ?: 80).toString()
+    fun getAlarmVolume(): String {
+        AlarmLevels.restoreIfIdle(appContext)
+        val device = AlarmLevels.devicePercent(appContext) ?: 80
+        return dev.nossam.zangyo.plan.AlarmSound.floorPercent(device).toString()
+    }
 
-    /** Play about two seconds at [volume] (0-100). Does nothing while an alarm is ringing. */
+    /** Play about two seconds at [volume] (50-100). Does nothing while an alarm is ringing. */
     @JavascriptInterface
     fun previewAlarm(volume: String) {
         val percent = volume.toIntOrNull() ?: return
         if (percent !in 0..100) return
-        main.post { AlarmPreview.play(appContext, percent) }
+        main.post { AlarmPreview.play(appContext, dev.nossam.zangyo.plan.AlarmSound.floorPercent(percent)) }
+    }
+
+    @JavascriptInterface
+    fun getRingLog(): String = RingLogStore.json(appContext)
+
+    @JavascriptInterface
+    fun importRingLog(text: String) {
+        if (text.length > 8_000_000) return
+        RingLogStore.importBackup(appContext, text)
     }
 }

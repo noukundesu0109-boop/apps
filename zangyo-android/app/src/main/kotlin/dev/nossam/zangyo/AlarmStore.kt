@@ -97,6 +97,10 @@ internal class AlarmStore(context: Context) {
         write(file("skipped-alarms.json"), JSONObject().put("ids", array).toString())
     }
 
+    fun readRingLog(): String? = read(file("ring-log.json"))
+
+    fun writeRingLog(json: String) = write(file("ring-log.json"), json)
+
     fun readPendingDayAlarms(): String? = read(file("pending-day-alarms.json"))
 
     fun writePendingDayAlarms(json: String?) {

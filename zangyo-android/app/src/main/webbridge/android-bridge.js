@@ -426,8 +426,10 @@
   function soundOf(data) {
     data = data || {};
     var saved = Number.isInteger(data.alarmVolume) && data.alarmVolume >= 0 && data.alarmVolume <= 100;
+    var volume = saved ? data.alarmVolume : deviceVolume();
+    if (volume < 50) volume = 50;
     return {
-      volume: saved ? data.alarmVolume : deviceVolume(),
+      volume: volume,
       ramp: data.alarmRamp === true,
       sec: data.alarmRampSec === 60 || data.alarmRampSec === 120 ? data.alarmRampSec : 30
     };
@@ -440,16 +442,59 @@
       var next = Object.assign({}, cur, patch);
       var sec = next.sec === 60 || next.sec === 120 ? next.sec : 30;
       var volume = Number(next.volume);
-      if (!Number.isInteger(volume) || volume < 0 || volume > 100) volume = cur.volume;
+      if (!Number.isInteger(volume) || volume < 50 || volume > 100) volume = cur.volume < 50 ? 50 : cur.volume;
       return Object.assign({}, state, { alarmVolume: volume, alarmRamp: !!next.ramp, alarmRampSec: sec });
     });
+  }
+
+  function ringLogCard() {
+    var items = [];
+    try {
+      if (window.ZangyoNative && ZangyoNative.getRingLog) items = JSON.parse(ZangyoNative.getRingLog()) || [];
+    } catch (e) { items = []; }
+    if (!items.length) {
+      return '<section class="za-card"><h2>鳴った記録</h2><p class="za-muted">まだ記録はありません。アラームが鳴ると、ここに残ります。</p></section>';
+    }
+    var rows = items.slice(0, 20).map(function (item) {
+      var when = "";
+      try {
+        when = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(item.startedAt));
+      } catch (e) { when = ""; }
+      var ended = "";
+      if (item.endedAt) {
+        try {
+          ended = " → " + new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(item.endedAt));
+        } catch (e) { ended = ""; }
+      }
+      var title = item.title || "アラーム";
+      return "<p>" + esc(when) + ended + " " + esc(title) + "　" + esc(item.label || "") + "</p>";
+    }).join("");
+    return '<section class="za-card"><h2>鳴った記録</h2><p class="za-muted">鳴り始めた時刻と、止めた時刻です。試しに鳴らすは入りません。</p>' + rows + "</section>";
+  }
+
+  function importRingLog(text) {
+    try {
+      if (window.ZangyoNative && ZangyoNative.importRingLog) ZangyoNative.importRingLog(String(text || ""));
+    } catch (e) {}
+  }
+
+  function hookApplyBackup() {
+    var apply = window.__zangyoApplyBackup;
+    if (typeof apply !== "function" || apply.__ringLog) return;
+    var wrapped = function (text, ask) {
+      var ok = apply(text, ask);
+      if (ok !== false) importRingLog(text);
+      return ok;
+    };
+    wrapped.__ringLog = true;
+    window.__zangyoApplyBackup = wrapped;
   }
 
   function soundCard() {
     var sound = soundOf(stateNow());
     return '<section class="za-card"><h2>音量</h2>' +
       '<p class="za-muted">勤務のアラームもリマインドも、この大きさで鳴ります。スマホのアラーム音量とは別に覚えておきます。</p>' +
-      '<label class="za-vol">音量 <input type="range" min="0" max="100" step="1" data-act="alarm-volume" value="' + sound.volume + '" aria-label="音量"><b data-vol-label>' + sound.volume + '%</b></label>' +
+      '<label class="za-vol">音量 <input type="range" min="50" max="100" step="1" data-act="alarm-volume" value="' + sound.volume + '" aria-label="音量"><b data-vol-label>' + sound.volume + '%</b></label>' +
       '<div class="za-actions"><button type="button" class="za-btn" data-act="preview-alarm">試しに鳴らす</button></div>' +
       '<label class="za-notice"><input type="checkbox" data-act="alarm-ramp"' + (sound.ramp ? " checked" : "") + ">だんだん大きく</label>" +
       '<label class="za-field">大きくなるまでの時間<select class="za-input" data-act="alarm-ramp-sec" aria-label="大きくなるまでの時間">' +
@@ -465,6 +510,7 @@
       "<h1>アラーム</h1>" +
       '<p class="za-lead">勤務の種類ごとに、鳴る時刻をいくつでも入れられます。名前は空でも大丈夫です。オフにした時刻は鳴りません。休みと年休は、最初は空です。ロック中でも画面いっぱいに出て、5分後にもう一度鳴らせます。</p>' +
       soundCard() +
+      ringLogCard() +
       '<div id="za-perm"></div>' +
       '<section class="za-card"><h2>次に鳴る</h2><div id="za-next"></div></section>' +
       "<h2>アラームの設定</h2>" +
@@ -478,6 +524,8 @@
     var target = event.target;
     if (!target || target.dataset.act !== "alarm-volume") return;
     var volume = Number(target.value);
+    if (!Number.isInteger(volume) || volume < 50) volume = 50;
+    if (volume > 100) volume = 100;
     var label = target.parentNode && target.parentNode.querySelector("[data-vol-label]");
     if (label) label.textContent = volume + "%";
     writeSound({ volume: volume });
@@ -826,5 +874,8 @@
     }).observe(appRoot, { childList: true, subtree: true });
   }
 
+  hookApplyBackup();
+  setTimeout(hookApplyBackup, 400);
+  setTimeout(hookApplyBackup, 1200);
   setActive("shift");
 })();

@@ -4,10 +4,13 @@ import org.json.JSONObject
 
 /**
  * In-app alarm loudness. A missing volume uses the phone's current alarm
- * level, or 80 when that level is unknown. Ramp choices are 30, 60, or 120 seconds.
+ * level, or 80 when that level is unknown. While ringing, the level is never
+ * below 50. A ramp starts at 30 and rises to the target. Ramp choices are 30, 60, or 120 seconds.
  */
 object AlarmSound {
     const val DEFAULT_PERCENT = 80
+    const val MIN_PERCENT = 50
+    const val RAMP_START = 30
     val RAMP_CHOICES = setOf(30, 60, 120)
 
     data class Settings(
@@ -25,18 +28,32 @@ object AlarmSound {
         }
     }
 
+    fun floorPercent(percent: Int): Int = percent.coerceIn(MIN_PERCENT, 100)
+
     fun resolvedPercent(saved: Int?, devicePercent: Int?): Int {
-        if (saved != null && saved in 0..100) return saved
-        if (devicePercent != null && devicePercent in 0..100) return devicePercent
+        if (saved != null && saved in 0..100) return floorPercent(saved)
+        if (devicePercent != null && devicePercent in 0..100) return floorPercent(devicePercent)
         return DEFAULT_PERCENT
     }
 
-    /** Loudness from 0 up to [target] while a ramp is on. After the duration, it stays at [target]. */
+    /**
+     * The phone level to put back. A ringing session keeps the saved level.
+     * A leftover saved level is restored when nothing is ringing, so the next
+     * alarm does not treat a reduced level as the phone's own volume.
+     */
+    fun volumeToRestore(savedIndex: Int?, ringing: Boolean): Int? {
+        if (ringing || savedIndex == null || savedIndex < 0) return null
+        return savedIndex
+    }
+
+    /** Loudness from 30 up to [target] while a ramp is on. After the duration, it stays at [target]. */
     fun percentAt(elapsedMs: Long, target: Int, ramp: Boolean, rampMs: Long): Int {
-        val goal = target.coerceIn(0, 100)
+        val goal = floorPercent(target)
         if (!ramp || rampMs <= 0L || elapsedMs >= rampMs) return goal
-        if (elapsedMs <= 0L) return 0
-        return ((goal * elapsedMs + rampMs / 2) / rampMs).toInt().coerceIn(0, goal)
+        val start = RAMP_START.coerceAtMost(goal)
+        if (elapsedMs <= 0L) return start
+        val span = goal - start
+        return (start + (span * elapsedMs + rampMs / 2) / rampMs).toInt().coerceIn(start, goal)
     }
 
     fun streamIndex(percent: Int, max: Int): Int {
@@ -64,7 +81,8 @@ object AlarmSound {
         val value = number.toDouble()
         if (!value.isFinite() || value % 1.0 != 0.0) return null
         val asInt = value.toInt()
-        return asInt.takeIf { it in 0..100 }
+        if (asInt !in 0..100) return null
+        return floorPercent(asInt)
     }
 
     private fun wholeChoice(raw: Any?): Int? {
